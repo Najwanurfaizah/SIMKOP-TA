@@ -1,0 +1,20 @@
+const { DataTypes } = require('sequelize');
+const sequelize = require('../config/database');
+
+const Pencairan = sequelize.define('Pencairan', {
+  pencairan_id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+  pinjaman_id: { type: DataTypes.INTEGER, allowNull: false, unique: true },
+  tanggal_pencairan: { type: DataTypes.DATE },
+  jumlah_pencairan: { type: DataTypes.DECIMAL(15, 2), allowNull: false },
+  bank_tujuan: { type: DataTypes.STRING(100) },
+  no_rekening_tujuan: { type: DataTypes.STRING(50) },
+  status: { type: DataTypes.ENUM('menunggu', 'dicairkan', 'gagal'), defaultValue: 'menunggu' },
+  dicairkan_oleh: { type: DataTypes.INTEGER },
+  keterangan: { type: DataTypes.TEXT }
+}, {
+  tableName: 'pencairan',
+  createdAt: 'created_at',
+  updatedAt: 'updated_at'
+});
+
+module.exports = Pencairan;

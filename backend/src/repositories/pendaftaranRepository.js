@@ -1,0 +1,33 @@
+const { Pendaftaran, Anggota, User, Simpanan } = require('../models');
+
+class PendaftaranRepository {
+  async findByAnggotaId(anggotaId, transaction = null) {
+    return await Pendaftaran.findOne({
+      where: { anggota_id: anggotaId },
+      transaction
+    });
+  }
+
+  async findByIdWithDetails(pendaftaranId, transaction = null) {
+    return await Pendaftaran.findByPk(pendaftaranId, {
+      include: [{
+        association: 'anggota',
+        include: [
+          { association: 'user' },
+          { model: Simpanan, as: 'simpanan', where: { jenis: 'pokok' }, required: false }
+        ]
+      }],
+      transaction
+    });
+  }
+
+  async create(data, transaction = null) {
+    return await Pendaftaran.create(data, { transaction });
+  }
+
+  async update(pendaftaran, data, transaction = null) {
+    return await pendaftaran.update(data, { transaction });
+  }
+}
+
+module.exports = new PendaftaranRepository();

@@ -1,0 +1,25 @@
+const express = require('express');
+const router = express.Router();
+const pinjamanController = require('../controllers/pinjamanController');
+const { authenticate, authorize } = require('../middleware/auth');
+const upload = require('../middleware/upload');
+
+// Anggota routes
+router.post('/ajukan', authenticate, authorize('anggota'), pinjamanController.ajukanPinjaman);
+router.get('/saya', authenticate, authorize('anggota'), pinjamanController.getPinjaman);
+
+// Bendahara routes
+router.get('/daftar', authenticate, authorize('bendahara'), pinjamanController.getDaftarPinjaman);
+router.put('/:id/review', authenticate, authorize('bendahara'), pinjamanController.reviewPinjaman);
+router.put('/:id/kirim-ketua', authenticate, authorize('bendahara'), pinjamanController.reviewPinjaman);
+router.put('/:id/cairkan', authenticate, authorize('bendahara'), upload.single('bukti_pencairan'), pinjamanController.cairkanPinjaman);
+
+// Ketua routes
+router.get('/menunggu', authenticate, authorize('ketua'), pinjamanController.getPinjamanMenunggu);
+router.put('/:id/approve', authenticate, authorize('ketua'), pinjamanController.approvePinjaman);
+router.put('/:id/reject', authenticate, authorize('ketua'), pinjamanController.rejectPinjaman);
+
+// Shared routes
+router.get('/:id', authenticate, pinjamanController.getDetail);
+
+module.exports = router;
