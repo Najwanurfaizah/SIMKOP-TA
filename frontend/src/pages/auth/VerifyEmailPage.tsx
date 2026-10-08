@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import { HiOutlineCheckCircle, HiOutlineXCircle } from 'react-icons/hi';
@@ -7,6 +7,7 @@ const VerifyEmailPage = () => {
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
   const [status, setStatus] = useState<'verifying' | 'success' | 'error'>('verifying'); // verifying, success, error
+  const hasFetched = useRef(false);
 
   useEffect(() => {
     const verify = async () => {
@@ -18,7 +19,10 @@ const VerifyEmailPage = () => {
         setStatus('error');
       }
     };
-    verify();
+    if (!hasFetched.current) {
+      hasFetched.current = true;
+      verify();
+    }
   }, [token, navigate]);
 
   return (

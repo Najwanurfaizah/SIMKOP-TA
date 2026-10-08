@@ -57,6 +57,10 @@ Pinjaman.belongsTo(User, { foreignKey: 'reviewed_by', as: 'reviewer', onDelete: 
 Pinjaman.belongsTo(User, { foreignKey: 'approved_by', as: 'approver', onDelete: 'SET NULL' });
 Pinjaman.belongsTo(User, { foreignKey: 'rejected_by', as: 'rejector', onDelete: 'SET NULL' });
 
+// Pinjaman <-> Pinjaman (Self-reference untuk perpanjangan)
+Pinjaman.belongsTo(Pinjaman, { foreignKey: 'pinjaman_sebelumnya_id', as: 'pinjaman_sebelumnya', onDelete: 'RESTRICT' });
+Pinjaman.hasMany(Pinjaman, { foreignKey: 'pinjaman_sebelumnya_id', as: 'perpanjangan_pinjaman', onDelete: 'RESTRICT' });
+
 // Pinjaman <-> Pencairan (1:1)
 Pinjaman.hasOne(Pencairan, { foreignKey: 'pinjaman_id', as: 'pencairan', onDelete: 'RESTRICT' });
 Pencairan.belongsTo(Pinjaman, { foreignKey: 'pinjaman_id', as: 'pinjaman', onDelete: 'RESTRICT' });
@@ -72,8 +76,8 @@ Angsuran.belongsTo(Pinjaman, { foreignKey: 'pinjaman_id', as: 'pinjaman', onDele
 Anggota.hasMany(Angsuran, { foreignKey: 'anggota_id', as: 'angsuran_anggota', onDelete: 'RESTRICT' });
 Angsuran.belongsTo(Anggota, { foreignKey: 'anggota_id', as: 'anggota_angsuran', onDelete: 'RESTRICT' });
 
-// Anggota <-> PengunduranDiri (1:1)
-Anggota.hasOne(PengunduranDiri, { foreignKey: 'anggota_id', as: 'pengunduran_diri', onDelete: 'RESTRICT' });
+// Anggota <-> PengunduranDiri (1:N) — satu anggota boleh punya histori pengunduran diri
+Anggota.hasMany(PengunduranDiri, { foreignKey: 'anggota_id', as: 'pengunduran_diri', onDelete: 'RESTRICT' });
 PengunduranDiri.belongsTo(Anggota, { foreignKey: 'anggota_id', as: 'anggota', onDelete: 'RESTRICT' });
 
 // PengunduranDiri -> User (disetujui_oleh)

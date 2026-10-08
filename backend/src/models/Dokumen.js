@@ -6,7 +6,9 @@ const Dokumen = sequelize.define('Dokumen', {
   pendaftaran_id: { type: DataTypes.INTEGER, allowNull: false, unique: true },
   foto_ktp: { type: DataTypes.STRING(255) },
   pas_foto: { type: DataTypes.STRING(255) },
-  tanda_tangan: { type: DataTypes.TEXT('long') }
+  tanda_tangan: { type: DataTypes.TEXT('long') },
+  dokumen_sk_kerja: { type: DataTypes.STRING(255) },
+  dokumen_pendukung: { type: DataTypes.STRING(255) }
 }, {
   tableName: 'dokumen',
   createdAt: 'created_at',

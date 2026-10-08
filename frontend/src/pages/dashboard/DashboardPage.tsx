@@ -30,11 +30,20 @@ export interface TransaksiDashboard {
 }
 
 export interface PinjamanDashboardKetua {
-  id: number | string;
+  pinjaman_id?: number | string;
+  id?: number | string;
   nomor_pinjaman: string;
   jumlah_pinjaman: number;
-  lama_angsuran: number;
-  anggota?: { nama_lengkap?: string };
+  tenor?: number;
+  lama_angsuran?: number;
+  status: string;
+  tanggal_pengajuan?: string | null;
+  tanggal_persetujuan?: string | null;
+  anggota?: { 
+    nama_lengkap?: string;
+    no_anggota?: string;
+    nip_nik?: string;
+  };
 }
 
 export interface DashboardData {
@@ -59,6 +68,7 @@ export interface DashboardData {
   totalMenunggu?: number;
   totalDisetujuiBulanIni?: number;
   pinjamanMenungguApproval?: PinjamanDashboardKetua[];
+  riwayatApproval?: PinjamanDashboardKetua[];
 }
 
 export interface PendaftaranStatusDashboard {
@@ -72,7 +82,7 @@ const DashboardPage = () => {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [pendaftaran, setPendaftaran] = useState<PendaftaranStatusDashboard | null>(null);
-  const [nominalPokok, setNominalPokok] = useState(500000);
+  const [nominalPokok, setNominalPokok] = useState(100000);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -328,11 +338,25 @@ const DashboardPage = () => {
 
   // Dashboard Ketua
   if (user?.role === 'ketua') {
+    const statusBadge = (status: string) => {
+      const map: Record<string, { cls: string; label: string }> = {
+        diajukan: { cls: 'badge-info', label: 'Diajukan' },
+        ditinjau: { cls: 'badge-warning', label: 'Ditinjau' },
+        disetujui_ketua: { cls: 'badge-info', label: 'Disetujui Ketua' },
+        ditolak_bendahara: { cls: 'badge-danger', label: 'Ditolak Bendahara' },
+        ditolak_ketua: { cls: 'badge-danger', label: 'Ditolak Ketua' },
+        dicairkan: { cls: 'badge-success', label: 'Dicairkan' },
+        selesai: { cls: 'badge-secondary', label: 'Selesai' }
+      };
+      const item = map[status] || { cls: 'badge-secondary', label: status ? status.replace(/_/g, ' ') : '-' };
+      return <span className={`badge ${item.cls}`}>{item.label}</span>;
+    };
+
     return (
       <div>
         <div className="page-header">
           <h1 className="page-title">Dashboard Ketua</h1>
-          <p className="page-subtitle">Berikut adalah status pinjaman dan aktivitas operasional yang menunggu persetujuan Anda.</p>
+          <p className="page-subtitle">Persetujuan pengajuan pinjaman anggota dan riwayat persetujuan Anda.</p>
         </div>
 
         <div className="grid grid-3" style={{ marginBottom: 32 }}>
@@ -348,41 +372,105 @@ const DashboardPage = () => {
           </div>
         </div>
 
-        {data?.pinjamanMenungguApproval && data.pinjamanMenungguApproval.length > 0 && (
-          <div className="card">
-            <div className="card-header">
-              <h3 className="card-title">Pinjaman Menunggu Persetujuan</h3>
-            </div>
-            <div className="table-container">
-              <table>
-                <thead>
+        {/* SECTION 1: MENUNGGU PERSETUJUAN */}
+        <div className="card" style={{ marginBottom: 28 }}>
+          <div className="card-header flex justify-between items-center">
+            <h3 className="card-title">Pinjaman Menunggu Persetujuan</h3>
+            <span className="badge badge-warning">{data?.pinjamanMenungguApproval?.length || 0} Pengajuan</span>
+          </div>
+          <div className="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>No. Pinjaman</th>
+                  <th>Nama Anggota</th>
+                  <th>Jumlah</th>
+                  <th>Tenor</th>
+                  <th>Tanggal Pengajuan</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!data?.pinjamanMenungguApproval || data.pinjamanMenungguApproval.length === 0 ? (
                   <tr>
-                    <th>No. Pinjaman</th>
-                    <th>Nama Anggota</th>
-                    <th>Jumlah</th>
-                    <th>Lama Angsuran</th>
-                    <th>Aksi</th>
+                    <td colSpan={6} className="text-center text-muted" style={{ padding: 28 }}>
+                      Tidak ada pinjaman yang menunggu persetujuan saat ini
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {data.pinjamanMenungguApproval.map((p) => (
-                    <tr key={p.id}>
-                      <td>{p.nomor_pinjaman}</td>
-                      <td>{p.anggota?.nama_lengkap}</td>
-                      <td>{formatRupiah(p.jumlah_pinjaman)}</td>
-                      <td>{p.lama_angsuran} bulan</td>
+                ) : (
+                  data.pinjamanMenungguApproval.map((p) => (
+                    <tr key={p.pinjaman_id || p.id}>
+                      <td style={{ fontWeight: 500 }}>{p.nomor_pinjaman}</td>
+                      <td>{p.anggota?.nama_lengkap || '-'}</td>
+                      <td style={{ fontWeight: 600 }}>{formatRupiah(p.jumlah_pinjaman)}</td>
+                      <td>{p.tenor || p.lama_angsuran} bulan</td>
+                      <td>{p.tanggal_pengajuan ? new Date(p.tanggal_pengajuan).toLocaleDateString('id-ID') : '-'}</td>
                       <td>
-                        <button onClick={() => navigate(`/pinjaman/approval/${p.id}`)} className="btn btn-primary btn-sm">
-                          Review
+                        <button 
+                          onClick={() => navigate(`/pinjaman/approval/${p.pinjaman_id || p.id}`)} 
+                          className="btn btn-primary btn-sm flex items-center gap-4"
+                        >
+                          Review & Setujui
                         </button>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
-        )}
+        </div>
+
+        {/* SECTION 2: RIWAYAT PERSETUJUAN PINJAMAN */}
+        <div className="card">
+          <div className="card-header flex justify-between items-center">
+            <h3 className="card-title">Riwayat Persetujuan Pinjaman</h3>
+            <span className="badge badge-info">{data?.riwayatApproval?.length || 0} Total Disetujui</span>
+          </div>
+          <div className="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>No. Pinjaman</th>
+                  <th>Nama Anggota</th>
+                  <th>Jumlah Pinjaman</th>
+                  <th>Tenor</th>
+                  <th>Status</th>
+                  <th>Tanggal Persetujuan</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!data?.riwayatApproval || data.riwayatApproval.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="text-center text-muted" style={{ padding: 28 }}>
+                      Belum ada riwayat persetujuan pinjaman
+                    </td>
+                  </tr>
+                ) : (
+                  data.riwayatApproval.map((p) => (
+                    <tr key={p.pinjaman_id || p.id}>
+                      <td style={{ fontWeight: 500 }}>{p.nomor_pinjaman}</td>
+                      <td>{p.anggota?.nama_lengkap || '-'}</td>
+                      <td style={{ fontWeight: 600 }}>{formatRupiah(p.jumlah_pinjaman)}</td>
+                      <td>{p.tenor || p.lama_angsuran} bulan</td>
+                      <td>{statusBadge(p.status)}</td>
+                      <td>{p.tanggal_persetujuan ? new Date(p.tanggal_persetujuan).toLocaleDateString('id-ID') : '-'}</td>
+                      <td>
+                        <button 
+                          onClick={() => navigate(`/pinjaman/${p.pinjaman_id || p.id}`)} 
+                          className="btn btn-secondary btn-sm"
+                        >
+                          Detail
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     );
   }

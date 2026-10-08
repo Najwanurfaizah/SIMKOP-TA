@@ -29,3 +29,6 @@ Thumbs.db
 backend/uploads
 
 frontend.zip
+
+backend/database.sql
+backend/simkop_pre_phase8d_recovery_20260813.sql

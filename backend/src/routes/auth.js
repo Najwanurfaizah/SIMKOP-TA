@@ -10,6 +10,7 @@ router.post('/login', authController.login);
 router.get('/verify-email/:token', authController.verifyEmail);
 router.post('/forgot-password', authController.forgotPassword);
 router.post('/reset-password/:token', authController.resetPassword);
+router.post('/aktivasi/:token', authController.aktivasiAkun);
 
 // Authenticated
 router.get('/me', authenticate, authController.getMe);

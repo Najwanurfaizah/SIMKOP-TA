@@ -1,101 +1,168 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
-import { HiOutlineCash, HiOutlineExclamationCircle } from 'react-icons/hi';
-
+import { HiOutlineCash, HiOutlineCheckCircle, HiOutlineInformationCircle } from 'react-icons/hi';
 
 export interface SimpananRecord {
-  id: number | string;
+  id?: number | string;
+  simpanan_id?: number | string;
   jumlah: number;
   periode?: string | null;
   status: string;
+  tanggal_pembayaran?: string | null;
   tanggal_bayar?: string | null;
+  keterangan?: string | null;
 }
 
 export interface SimpananData {
   simpananPokok: SimpananRecord | null;
   simpananWajib: SimpananRecord[];
   totalSimpanan: number;
+  totalSimpananPokok?: number;
   totalSimpananWajib: number;
+  kewajibanPendingCount?: number;
 }
 
 const SimpananPage = () => {
-  const [data, setData] = useState<SimpananData>({ simpananPokok: null, simpananWajib: [], totalSimpanan: 0, totalSimpananWajib: 0 });
+  const [data, setData] = useState<SimpananData>({ 
+    simpananPokok: null, 
+    simpananWajib: [], 
+    totalSimpanan: 0, 
+    totalSimpananWajib: 0,
+    totalSimpananPokok: 0,
+    kewajibanPendingCount: 0
+  });
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { 
+    fetchData(); 
+  }, []);
 
   const fetchData = async () => {
     try {
       const res = await api.get('/simpanan');
       setData(res.data);
-    } catch (err) { 
-      toast.error('Gagal memuat data'); 
+    } catch (err: any) { 
+      toast.error(err.response?.data?.message || 'Gagal memuat data simpanan.'); 
     } finally { 
       setLoading(false); 
     }
   };
 
-  const formatRupiah = (n: number | null | undefined) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n || 0);
-  if (loading) return <div className="loading-page"><div className="spinner"></div></div>;
+  const formatRupiah = (n: number | null | undefined) => 
+    new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n || 0);
 
-  const pendingCount = data.simpananWajib?.filter(s => s.status === 'pending').length || 0;
+  if (loading) return <div className="loading-page"><div className="spinner"></div></div>;
 
   return (
     <div>
       <div className="page-header">
         <h1 className="page-title">Simpanan Saya</h1>
-        <p className="page-subtitle">Informasi simpanan Anda. Tagihan simpanan wajib dipotong otomatis dari gaji bulanan (Payroll).</p>
+        <p className="page-subtitle">Simpanan wajib dipotong dari gaji oleh instansi/bendahara di luar sistem, kemudian dicatat di SIMKOP.</p>
       </div>
-      <div className="grid grid-3" style={{ marginBottom: 32 }}>
-        <div className="stat-card">
-          <div className="stat-icon" style={{ background: 'var(--success-light)', color: 'var(--success)' }}><HiOutlineCash /></div>
-          <div className="stat-value">{formatRupiah(data.totalSimpanan)}</div>
-          <div className="stat-label">Total Simpanan</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon" style={{ background: 'var(--info-light)', color: 'var(--info)' }}><HiOutlineCash /></div>
-          <div className="stat-value">{formatRupiah(data.simpananPokok?.jumlah)}</div>
-          <div className="stat-label">Simpanan Pokok</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon" style={{ background: 'var(--warning-light)', color: 'var(--warning)' }}><HiOutlineCash /></div>
-          <div className="stat-value">{formatRupiah(data.totalSimpananWajib)}</div>
-          <div className="stat-label">Total Simpanan Wajib</div>
+
+      {/* Info Alert Box */}
+      <div 
+        className="card" 
+        style={{ 
+          marginBottom: 20, 
+          background: 'rgba(59, 130, 246, 0.05)', 
+          borderColor: 'rgba(59, 130, 246, 0.25)', 
+          padding: '14px 18px' 
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+          <HiOutlineInformationCircle size={22} style={{ color: 'var(--primary)', flexShrink: 0, marginTop: 1 }} />
+          <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+            <strong style={{ color: 'var(--text-primary)' }}>Mekanisme Simpanan:</strong> Simpanan Pokok dibayarkan satu kali saat pendaftaran. Simpanan Wajib dipotong dari gaji bulanan Anda oleh instansi/bendahara di luar sistem, kemudian status pembayarannya dicatat oleh Bendahara di SIMKOP.
+          </div>
         </div>
       </div>
 
+      {/* Stat Cards */}
+      <div className="grid grid-3" style={{ marginBottom: 28 }}>
+        <div className="stat-card">
+          <div className="stat-icon" style={{ background: 'var(--primary-light)', color: 'var(--primary)' }}>
+            <HiOutlineCash size={22} />
+          </div>
+          <div className="stat-value">{formatRupiah(data.totalSimpanan)}</div>
+          <div className="stat-label">Total Saldo Simpanan</div>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-icon" style={{ background: 'var(--info-light)', color: 'var(--info)' }}>
+            <HiOutlineCheckCircle size={22} />
+          </div>
+          <div className="stat-value">{formatRupiah(data.simpananPokok?.jumlah || data.totalSimpananPokok)}</div>
+          <div className="stat-label">Simpanan Pokok (Lunas)</div>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-icon" style={{ background: 'var(--success-light)', color: 'var(--success)' }}>
+            <HiOutlineCheckCircle size={22} />
+          </div>
+          <div className="stat-value">{formatRupiah(data.totalSimpananWajib)}</div>
+          <div className="stat-label">Total Simpanan Wajib (Lunas)</div>
+        </div>
+      </div>
+
+      {/* Table Riwayat Simpanan Wajib */}
       <div className="card">
-        <div className="card-header">
-          <h3 className="card-title">Riwayat Simpanan Wajib</h3>
+        <div className="card-header flex justify-between items-center">
+          <h3 className="card-title">Riwayat & Kewajiban Simpanan Wajib</h3>
+          {(data.kewajibanPendingCount || 0) > 0 && (
+            <span className="badge badge-warning">
+              {data.kewajibanPendingCount} Menunggu Pencatatan Potongan Gaji
+            </span>
+          )}
         </div>
         <div className="table-container">
           <table>
             <thead>
-              <tr><th>Periode</th><th>Jumlah</th><th>Status</th><th>Tgl Bayar</th><th>Aksi</th></tr>
+              <tr>
+                <th style={{ width: 60, textAlign: 'center' }}>No</th>
+                <th style={{ textAlign: 'center' }}>Periode</th>
+                <th>Nominal</th>
+                <th>Status</th>
+                <th>Tgl Pencatatan</th>
+                <th>Keterangan</th>
+              </tr>
             </thead>
             <tbody>
               {data.simpananWajib?.length === 0 ? (
-                <tr><td colSpan={5} className="text-center text-muted" style={{ padding: 32 }}>Belum ada tagihan simpanan wajib</td></tr>
+                <tr>
+                  <td colSpan={6} className="text-center text-muted" style={{ padding: 32 }}>
+                    Belum ada riwayat kewajiban Simpanan Wajib.
+                  </td>
+                </tr>
               ) : (
-                data.simpananWajib?.map((s) => (
-                  <tr key={s.id}>
-                    <td>{s.periode}</td>
-                    <td>{formatRupiah(s.jumlah)}</td>
-                    <td>
-                      <span className={`badge ${s.status === 'lunas' ? 'badge-success' : s.status === 'pending' ? 'badge-warning' : 'badge-danger'}`}>
-                        {s.status === 'lunas' ? 'Lunas' : s.status === 'pending' ? 'Belum Bayar' : 'Gagal'}
-                      </span>
-                    </td>
-                    <td>{s.tanggal_bayar ? new Date(s.tanggal_bayar).toLocaleDateString('id-ID') : '-'}</td>
-                    <td>
-                      {s.status === 'pending' && (
-                        <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>Menunggu Potong Gaji</span>
-                      )}
-                    </td>
-                  </tr>
-                ))
+                data.simpananWajib?.map((s, idx) => {
+                  const isLunas = s.status === 'lunas';
+                  const recordDate = s.tanggal_pembayaran || s.tanggal_bayar;
+
+                  return (
+                    <tr key={s.simpanan_id || s.id || idx}>
+                      <td style={{ textAlign: 'center' }}>{idx + 1}</td>
+                      <td style={{ textAlign: 'center', fontWeight: 600 }}>{s.periode || '-'}</td>
+                      <td style={{ fontWeight: 600 }}>{formatRupiah(s.jumlah)}</td>
+                      <td>
+                        <span className={`badge ${isLunas ? 'badge-success' : 'badge-warning'}`}>
+                          {isLunas ? 'Lunas' : 'Menunggu Pencatatan Potongan Gaji'}
+                        </span>
+                      </td>
+                      <td>
+                        {recordDate 
+                          ? new Date(recordDate).toLocaleDateString('id-ID', { year: 'numeric', month: 'short', day: 'numeric' }) 
+                          : '-'}
+                      </td>
+                      <td>
+                        <span style={{ fontSize: 13, color: isLunas ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                          {s.keterangan || (isLunas ? 'Hasil potongan gaji' : 'Menunggu pencatatan potongan gaji')}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

@@ -4,6 +4,7 @@ const userRepository = require('../repositories/userRepository');
 const anggotaRepository = require('../repositories/anggotaRepository');
 const roleRepository = require('../repositories/roleRepository');
 const pendaftaranRepository = require('../repositories/pendaftaranRepository');
+const dokumenRepository = require('../repositories/dokumenRepository');
 const tokenService = require('./tokenService');
 const emailService = require('./emailService');
 
@@ -71,12 +72,12 @@ class AuthService {
         tanggal_daftar: new Date()
       }, transaction);
 
-      await pendaftaranRepository.create({
+      const pendaftaran = await pendaftaranRepository.create({
         user_id: user.user_id,
         anggota_id: anggota.anggota_id,
         nip_nik: anggota.nip_nik,
         nama_lengkap: anggota.nama_lengkap,
-        jenis_kelamin: anggota.jenis_kelamin || 'L', // default if not provided, assuming handled by UI
+        jenis_kelamin: anggota.jenis_kelamin || null,
         tempat_lahir: anggota.tempat_lahir,
         tanggal_lahir: anggota.tanggal_lahir,
         alamat: anggota.alamat,
@@ -89,14 +90,18 @@ class AuthService {
         submitted_at: new Date()
       }, transaction);
 
+
       await transaction.commit();
 
       const sent = await emailService.sendVerificationEmail(normalizedEmail, rawVerificationToken);
 
+      const token = tokenService.generateJWT(user);
+
       return {
         user,
         anggota,
-        email_sent: sent
+        email_sent: sent,
+        token
       };
     } catch (error) {
       if (!transaction.finished) await transaction.rollback();
@@ -115,7 +120,7 @@ class AuthService {
     let anggota = null;
 
     if (normalizedIdentifier.includes('@')) {
-      user = await userRepository.findByEmail(normalizedIdentifier);
+      user = await userRepository.findByEmail(normalizedIdentifier.toLowerCase());
       anggota = user?.anggota || null;
     } else {
       anggota = await anggotaRepository.findByNipNik(normalizedIdentifier);
@@ -126,8 +131,8 @@ class AuthService {
       throw new Error('UNAUTHORIZED: NIP/NIK atau password salah.');
     }
 
-    if (!user.is_active) {
-      throw new Error('FORBIDDEN: Akun belum aktif atau telah dinonaktifkan. Jika Anda calon anggota, tunggu persetujuan Bendahara.');
+    if (!user.is_active && (!anggota || anggota.status_keanggotaan !== 'aktif')) {
+      throw new Error('FORBIDDEN: Akun belum aktif atau telah dinonaktifkan.');
     }
 
     if (anggota && anggota.status_keanggotaan !== 'aktif') {
@@ -232,6 +237,75 @@ class AuthService {
     });
 
     return true;
+  }
+
+  async aktivasiAkun(token, password) {
+    if (!token) throw new Error('VALIDATION_ERROR: Token aktivasi tidak ditemukan.');
+    if (!password || String(password).length < 6) throw new Error('VALIDATION_ERROR: Password minimal 6 karakter.');
+
+    const { AktivasiAkun, User, Anggota, Role } = require('../models');
+
+    const aktivasi = await AktivasiAkun.findOne({
+      where: { token_hash: token }
+    });
+
+    if (!aktivasi) {
+      throw new Error('VALIDATION_ERROR: Token aktivasi tidak valid atau tidak ditemukan.');
+    }
+
+    if (aktivasi.status === 'digunakan') {
+      throw new Error('VALIDATION_ERROR: Token aktivasi ini sudah pernah digunakan. Silakan login menggunakan NIP/NIK dan password Anda.');
+    }
+
+    if (aktivasi.status === 'kadaluarsa' || new Date() > new Date(aktivasi.expires_at)) {
+      await aktivasi.update({ status: 'kadaluarsa' });
+      throw new Error('VALIDATION_ERROR: Token aktivasi telah kedaluwarsa. Silakan hubungi Bendahara untuk mendapatkan tautan aktivasi baru.');
+    }
+
+    const anggota = await Anggota.findByPk(aktivasi.anggota_id);
+    if (!anggota) {
+      throw new Error('NOT_FOUND: Data anggota tidak ditemukan.');
+    }
+
+    const roleAnggota = await Role.findOne({ where: { nama_role: 'ANGGOTA' } });
+    const roleId = roleAnggota ? roleAnggota.role_id : 1;
+
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    let user = null;
+    if (anggota.user_id) {
+      user = await User.findByPk(anggota.user_id);
+      if (user) {
+        await user.update({
+          password: passwordHash,
+          is_active: true
+        });
+      }
+    }
+
+    if (!user) {
+      user = await User.create({
+        role_id: roleId,
+        email: null,
+        password: passwordHash,
+        nama_lengkap: anggota.nama_lengkap,
+        no_hp: anggota.no_hp || null,
+        is_active: true,
+        email_verified_at: null
+      });
+
+      await anggota.update({ user_id: user.user_id });
+    }
+
+    await aktivasi.update({
+      status: 'digunakan',
+      used_at: new Date()
+    });
+
+    return {
+      message: 'Akun berhasil diaktivasi. Silakan login menggunakan NIP/NIK dan password Anda.',
+      nip_nik: anggota.nip_nik
+    };
   }
 }
 

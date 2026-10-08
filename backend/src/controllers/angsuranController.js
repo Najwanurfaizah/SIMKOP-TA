@@ -1,11 +1,16 @@
-const { Angsuran, Pinjaman, Anggota, User, Transaksi } = require('../models');
-const { createTransaction } = require('../services/midtransService');
+const { Angsuran, Pinjaman, Anggota, User, Transaksi, Notifikasi, sequelize } = require('../models');
+const { sendNotificationEmail } = require('../services/emailService');
 const { Op } = require('sequelize');
 
 // Get jadwal angsuran (Anggota)
 exports.getJadwal = async (req, res) => {
   try {
-    const anggota = await Anggota.findOne({ where: { user_id: req.user.id } });
+    const userId = req.user.user_id || req.user.id;
+    const anggota = await Anggota.findOne({ where: { user_id: userId } });
+    if (!anggota) {
+      return res.json({ angsuran: [] });
+    }
+
     const { pinjaman_id } = req.query;
 
     const where = { anggota_id: anggota.anggota_id };
@@ -13,8 +18,15 @@ exports.getJadwal = async (req, res) => {
 
     const angsuran = await Angsuran.findAll({
       where,
-      include: [{ model: Pinjaman, as: 'pinjaman', attributes: ['nomor_pinjaman', 'jumlah_pinjaman'] }],
-      order: [['jatuh_tempo', 'ASC']]
+      include: [
+        { model: Pinjaman, as: 'pinjaman', attributes: ['nomor_pinjaman', 'jumlah_pinjaman'] },
+        {
+          model: Transaksi,
+          as: 'transaksi',
+          attributes: ['transaksi_id', 'user_id', 'tipe', 'jumlah', 'midtrans_order_id', 'payment_type', 'status', 'paid_at', 'created_at']
+        }
+      ],
+      order: [['angsuran_ke', 'ASC'], ['jatuh_tempo', 'ASC']]
     });
 
     res.json({ angsuran });
@@ -24,77 +36,31 @@ exports.getJadwal = async (req, res) => {
   }
 };
 
-// Bayar angsuran (Anggota)
+// Bayar angsuran (Online payment via Midtrans dinonaktifkan sesuai aturan SIMKOP)
 exports.bayarAngsuran = async (req, res) => {
-  try {
-    const { nominal } = req.body;
-    const anggota = await Anggota.findOne({ where: { user_id: req.user.id } });
-    const angsuran = await Angsuran.findOne({
-      where: { angsuran_id: req.params.id, anggota_id: anggota.anggota_id, status: { [Op.in]: ['belum_bayar', 'terlambat', 'sebagian'] } },
-      include: [{ model: Pinjaman, as: 'pinjaman' }]
-    });
-
-    if (!angsuran) {
-      return res.status(404).json({ message: 'Angsuran tidak ditemukan atau sudah lunas.' });
-    }
-
-    const sisaTagihan = parseFloat(angsuran.total_angsuran) - parseFloat(angsuran.jumlah_dibayar || 0);
-    const nominalBayar = nominal ? parseFloat(nominal) : sisaTagihan;
-
-    if (nominalBayar <= 0 || nominalBayar > sisaTagihan) {
-      return res.status(400).json({ message: `Nominal tidak valid. Sisa tagihan: Rp ${sisaTagihan.toLocaleString('id-ID')}` });
-    }
-
-    const orderId = `ANGSUR-${anggota.anggota_id}-${angsuran.angsuran_id}-${Date.now()}`;
-
-    // Create transaksi
-    const transaksi = await Transaksi.create({
-      user_id: req.user.id,
-      tipe: 'angsuran',
-      angsuran_id: angsuran.angsuran_id,
-      jumlah: nominalBayar,
-      midtrans_order_id: orderId,
-      status: 'pending'
-    });
-
-    const itemDetails = [{
-      id: `angsuran-${angsuran.angsuran_id}`,
-      price: nominalBayar,
-      quantity: 1,
-      name: `Angsuran ke-${angsuran.angsuran_ke} - ${angsuran.pinjaman.nomor_pinjaman}`
-    }];
-
-    const customerDetails = {
-      first_name: anggota.nama_lengkap,
-      email: req.user.email
-    };
-
-    const midtransResult = await createTransaction(orderId, nominalBayar, itemDetails, customerDetails);
-
-    await transaksi.update({
-      snap_token: midtransResult.token,
-      redirect_url: midtransResult.redirect_url
-    });
-
-    res.json({
-      message: 'Transaksi pembayaran angsuran berhasil dibuat.',
-      snapToken: midtransResult.token,
-      redirectUrl: midtransResult.redirect_url,
-      orderId
-    });
-  } catch (error) {
-    console.error('Bayar angsuran error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server.', error: error.message });
-  }
+  return res.status(403).json({
+    message: 'Pembayaran angsuran mandiri via Midtrans tidak aktif. Pembayaran angsuran dicatat langsung oleh Bendahara melalui potongan gaji, setoran tunai, atau transfer manual.'
+  });
 };
 
 // Riwayat angsuran (Anggota)
 exports.getRiwayat = async (req, res) => {
   try {
-    const anggota = await Anggota.findOne({ where: { user_id: req.user.id } });
+    const userId = req.user.user_id || req.user.id;
+    const anggota = await Anggota.findOne({ where: { user_id: userId } });
+    if (!anggota) {
+      return res.json({ angsuran: [] });
+    }
     const angsuran = await Angsuran.findAll({
       where: { anggota_id: anggota.anggota_id, status: 'lunas' },
-      include: [{ model: Pinjaman, as: 'pinjaman', attributes: ['nomor_pinjaman'] }],
+      include: [
+        { model: Pinjaman, as: 'pinjaman', attributes: ['nomor_pinjaman'] },
+        {
+          model: Transaksi,
+          as: 'transaksi',
+          attributes: ['transaksi_id', 'user_id', 'tipe', 'jumlah', 'midtrans_order_id', 'payment_type', 'status', 'paid_at', 'created_at']
+        }
+      ],
       order: [['tanggal_bayar', 'DESC']]
     });
     res.json({ angsuran });
@@ -114,10 +80,19 @@ exports.getMonitoring = async (req, res) => {
     if (status) where.status = status;
 
     const include = [
-      { model: Pinjaman, as: 'pinjaman', attributes: ['nomor_pinjaman'] },
+      { 
+        model: Pinjaman, 
+        as: 'pinjaman', 
+        attributes: ['pinjaman_id', 'nomor_pinjaman', 'jumlah_pinjaman', 'tenor', 'status', 'jenis_pinjaman'] 
+      },
       {
-        model: Anggota, as: 'anggota_angsuran', // Note: mapped as anggota_angsuran in index.js
-        attributes: ['nama_lengkap', 'no_anggota']
+        model: Anggota, as: 'anggota_angsuran',
+        attributes: ['anggota_id', 'nama_lengkap', 'no_anggota']
+      },
+      {
+        model: Transaksi,
+        as: 'transaksi',
+        attributes: ['transaksi_id', 'user_id', 'tipe', 'jumlah', 'midtrans_order_id', 'payment_type', 'status', 'paid_at', 'created_at']
       }
     ];
 
@@ -153,45 +128,303 @@ exports.getMonitoring = async (req, res) => {
   }
 };
 
-// Update Massal (Bulk Update) Angsuran (Bendahara) - Potong Gaji
+// Catat Pembayaran Angsuran Individual / Fleksibel (Bendahara)
+exports.catatPembayaranManual = async (req, res) => {
+  const angsuranId = req.params.id || req.body.angsuran_id;
+
+  if (!angsuranId) {
+    return res.status(400).json({ message: 'ID angsuran wajib disertakan.' });
+  }
+
+  const { jumlah, payment_type, tanggal_bayar, keterangan } = req.body;
+
+  try {
+    const angsuran = await Angsuran.findByPk(angsuranId, {
+      include: [
+        { model: Pinjaman, as: 'pinjaman' },
+        {
+          model: Anggota,
+          as: 'anggota_angsuran',
+          attributes: ['anggota_id', 'user_id', 'nama_lengkap'],
+          include: [{ model: User, as: 'user', attributes: ['user_id', 'email'] }]
+        }
+      ]
+    });
+
+    if (!angsuran) {
+      return res.status(404).json({ message: 'Data angsuran tidak ditemukan.' });
+    }
+
+    if (angsuran.status === 'lunas') {
+      return res.status(400).json({ message: 'Angsuran sudah lunas, tidak dapat menerima pembayaran lagi.' });
+    }
+
+    const totalAngsuran = parseFloat(angsuran.total_angsuran);
+    const sudahDibayar = parseFloat(angsuran.jumlah_dibayar || 0);
+    const sisaKewajiban = Math.max(0, Math.round((totalAngsuran - sudahDibayar) * 100) / 100);
+
+    const nominalBayar = jumlah !== undefined && jumlah !== null ? parseFloat(jumlah) : sisaKewajiban;
+
+    if (isNaN(nominalBayar) || nominalBayar <= 0) {
+      return res.status(400).json({ message: 'Jumlah pembayaran harus lebih besar dari 0.' });
+    }
+
+    if (nominalBayar > sisaKewajiban) {
+      return res.status(400).json({
+        message: `Jumlah pembayaran (Rp ${nominalBayar.toLocaleString('id-ID')}) melebihi sisa kewajiban angsuran (Rp ${sisaKewajiban.toLocaleString('id-ID')}).`
+      });
+    }
+
+    const validPaymentTypes = ['potongan_gaji', 'setoran_tunai', 'transfer_manual'];
+    const normalizedType = payment_type === 'manual_tunai' ? 'setoran_tunai' : payment_type;
+    const payType = (normalizedType && validPaymentTypes.includes(normalizedType)) ? normalizedType : 'setoran_tunai';
+
+    const t = await sequelize.transaction();
+
+    try {
+      const now = tanggal_bayar ? new Date(tanggal_bayar) : new Date();
+
+      // 1. Update Angsuran
+      const totalDibayarBaru = Math.round((sudahDibayar + nominalBayar) * 100) / 100;
+      const isLunas = totalDibayarBaru >= totalAngsuran;
+      const newStatus = isLunas ? 'lunas' : 'sebagian';
+
+      const defaultKeterangan = isLunas
+        ? (payType === 'potongan_gaji' ? 'Lunas melalui potongan gaji' : `Lunas melalui ${payType.replace(/_/g, ' ')}`)
+        : `Dibayar sebagian (${payType.replace(/_/g, ' ')})`;
+
+      const finalKeterangan = (keterangan && keterangan.trim()) ? keterangan.trim() : defaultKeterangan;
+
+      await angsuran.update({
+        jumlah_dibayar: totalDibayarBaru,
+        status: newStatus,
+        tanggal_bayar: now,
+        metode_pembayaran: payType,
+        keterangan: finalKeterangan
+      }, { transaction: t });
+
+      // 2. Auto-complete Pinjaman if all angsurans are lunas
+      let pinjamanStatusUpdated = false;
+      if (isLunas && angsuran.pinjaman_id) {
+        const sisaBelumLunas = await Angsuran.count({
+          where: {
+            pinjaman_id: angsuran.pinjaman_id,
+            angsuran_id: { [Op.ne]: angsuran.angsuran_id },
+            status: { [Op.ne]: 'lunas' }
+          },
+          transaction: t
+        });
+
+        if (sisaBelumLunas === 0) {
+          await Pinjaman.update(
+            { status: 'selesai' },
+            { where: { pinjaman_id: angsuran.pinjaman_id }, transaction: t }
+          );
+          pinjamanStatusUpdated = true;
+        }
+      }
+
+      await t.commit();
+
+      // 3. Send in-app notification & email outside transaction (non-blocking)
+      const memberUserId = angsuran.anggota_angsuran?.user_id || angsuran.anggota_angsuran?.user?.user_id;
+      const nominalFmt = nominalBayar.toLocaleString('id-ID');
+      const sisaBaru = Math.max(0, Math.round((totalAngsuran - totalDibayarBaru) * 100) / 100);
+
+      if (memberUserId) {
+        await Notifikasi.create({
+          user_id: memberUserId,
+          judul: `Pembayaran Angsuran Dicatat (${isLunas ? 'Lunas' : 'Sebagian'})`,
+          pesan: `Pembayaran angsuran ke-${angsuran.angsuran_ke} sebesar Rp ${nominalFmt} telah dicatat oleh Bendahara melalui ${payType.replace(/_/g, ' ')}. Sisa tagihan: Rp ${sisaBaru.toLocaleString('id-ID')}.`,
+          tipe: 'pembayaran',
+          link: `/pinjaman/${angsuran.pinjaman_id}`
+        }).catch(err => console.error('Notifikasi DB error:', err.message));
+
+        const memberEmail = angsuran.anggota_angsuran?.user?.email;
+        if (memberEmail) {
+          sendNotificationEmail(
+            memberEmail,
+            `Pembayaran Angsuran Dicatat (${isLunas ? 'Lunas' : 'Sebagian'})`,
+            `<p>Halo <strong>${angsuran.anggota_angsuran?.nama_lengkap || 'Anggota'}</strong>,</p>
+             <p>Pembayaran angsuran ke-<strong>${angsuran.angsuran_ke}</strong> untuk pinjaman <strong>${angsuran.pinjaman?.nomor_pinjaman || ''}</strong> sebesar <strong>Rp ${nominalFmt}</strong> telah dicatat oleh Bendahara.</p>
+             <p>Metode: <strong>${payType.replace(/_/g, ' ')}</strong><br/>
+             Status: <strong>${isLunas ? 'Lunas' : 'Sebagian'}</strong><br/>
+             Sisa Tagihan Bulan Ini: <strong>Rp ${sisaBaru.toLocaleString('id-ID')}</strong></p>`
+          ).catch(e => console.log('Email notification non-blocking ignore error:', e.message));
+        }
+      }
+
+      // 4. Response API format
+      return res.json({
+        message: `Pembayaran angsuran ke-${angsuran.angsuran_ke} sebesar Rp ${nominalFmt} berhasil dicatat (${isLunas ? 'Lunas' : 'Sebagian'}).`,
+        angsuran: {
+          angsuran_id: angsuran.angsuran_id,
+          pinjaman_id: angsuran.pinjaman_id,
+          angsuran_ke: angsuran.angsuran_ke,
+          total_angsuran: totalAngsuran,
+          jumlah_dibayar: totalDibayarBaru,
+          sisa: sisaBaru,
+          status: newStatus,
+          tanggal_bayar: now,
+          metode_pembayaran: payType,
+          keterangan: finalKeterangan
+        },
+        pinjamanSelesai: pinjamanStatusUpdated
+      });
+    } catch (txError) {
+      await t.rollback();
+      console.error('Catat pembayaran manual transaction error:', txError);
+      return res.status(500).json({ message: 'Terjadi kesalahan server saat mencatat pembayaran angsuran.' });
+    }
+  } catch (error) {
+    console.error('Catat pembayaran manual error:', error);
+    return res.status(500).json({ message: 'Terjadi kesalahan server.' });
+  }
+};
+
+// Catat Pembayaran Massal / Potongan Gaji (Bendahara)
 exports.bulkUpdateAngsuran = async (req, res) => {
   try {
-    const { angsuran_ids } = req.body;
+    const { angsuran_ids, payment_type, tanggal_bayar, keterangan } = req.body;
     if (!angsuran_ids || !Array.isArray(angsuran_ids) || angsuran_ids.length === 0) {
       return res.status(400).json({ message: 'Tidak ada data angsuran yang dipilih.' });
     }
 
-    // Since angsuran has total_angsuran, we should update jumlah_dibayar = total_angsuran as well
+    // Filter only unpaid or partially paid installments to prevent duplicate processing
     const angsurans = await Angsuran.findAll({
-      where: { angsuran_id: { [Op.in]: angsuran_ids } }
+      where: {
+        angsuran_id: { [Op.in]: angsuran_ids },
+        status: { [Op.ne]: 'lunas' }
+      },
+      include: [
+        { model: Pinjaman, as: 'pinjaman', attributes: ['pinjaman_id', 'nomor_pinjaman'] },
+        {
+          model: Anggota,
+          as: 'anggota_angsuran',
+          attributes: ['anggota_id', 'user_id', 'nama_lengkap'],
+          include: [{ model: User, as: 'user', attributes: ['user_id', 'email'] }]
+        }
+      ]
     });
 
-    for (const angsuran of angsurans) {
-      await angsuran.update({
-        status: 'lunas',
-        jumlah_dibayar: angsuran.total_angsuran,
-        tanggal_bayar: new Date()
+    const skippedCount = angsuran_ids.length - angsurans.length;
+
+    if (angsurans.length === 0) {
+      return res.status(400).json({
+        message: 'Seluruh angsuran yang dipilih sudah berstatus lunas sebelumnya.',
+        processedCount: 0,
+        skippedCount
       });
-      
-      // Check if all angsurans for this pinjaman are lunas
-      const sisaBelumLunas = await Angsuran.count({
-        where: {
-          pinjaman_id: angsuran.pinjaman_id,
-          status: { [Op.ne]: 'lunas' }
+    }
+
+    const validPaymentTypes = ['potongan_gaji', 'setoran_tunai', 'transfer_manual'];
+    const normalizedType = payment_type === 'manual_tunai' ? 'setoran_tunai' : payment_type;
+    const payType = (normalizedType && validPaymentTypes.includes(normalizedType)) ? normalizedType : 'potongan_gaji';
+    const now = tanggal_bayar ? new Date(tanggal_bayar) : new Date();
+    const currentUserId = req.user.user_id || req.user.id;
+
+    const t = await sequelize.transaction();
+
+    let processedCount = 0;
+    const pinjamanIdsToCheck = new Set();
+    const notificationsToSend = [];
+
+    try {
+      for (const angsuran of angsurans) {
+        const totalAngsuran = parseFloat(angsuran.total_angsuran);
+        const sudahDibayar = parseFloat(angsuran.jumlah_dibayar || 0);
+        const sisaTagihan = Math.max(0, Math.round((totalAngsuran - sudahDibayar) * 100) / 100);
+
+        if (sisaTagihan <= 0) continue;
+
+        // 1. Update Angsuran to lunas with metode_pembayaran
+        const desc = (keterangan && keterangan.trim())
+          ? keterangan.trim()
+          : (payType === 'potongan_gaji' ? 'Lunas melalui potongan gaji' : `Lunas melalui ${payType.replace(/_/g, ' ')}`);
+
+        await angsuran.update({
+          status: 'lunas',
+          jumlah_dibayar: totalAngsuran,
+          tanggal_bayar: now,
+          metode_pembayaran: payType,
+          keterangan: desc
+        }, { transaction: t });
+
+        processedCount++;
+        if (angsuran.pinjaman_id) {
+          pinjamanIdsToCheck.add(angsuran.pinjaman_id);
         }
-      });
-      
-      if (sisaBelumLunas === 0) {
-        await Pinjaman.update(
-          { status: 'selesai' },
-          { where: { pinjaman_id: angsuran.pinjaman_id } }
-        );
+
+        notificationsToSend.push({
+          memberUserId: angsuran.anggota_angsuran?.user_id || angsuran.anggota_angsuran?.user?.user_id,
+          memberEmail: angsuran.anggota_angsuran?.user?.email,
+          namaLengkap: angsuran.anggota_angsuran?.nama_lengkap || 'Anggota',
+          angsuranKe: angsuran.angsuran_ke,
+          nomorPinjaman: angsuran.pinjaman?.nomor_pinjaman || '',
+          nominalFmt: sisaTagihan.toLocaleString('id-ID')
+        });
+      }
+
+      // Check if all angsurans for each affected pinjaman are lunas
+      for (const pinjamanId of pinjamanIdsToCheck) {
+        const sisaBelumLunas = await Angsuran.count({
+          where: {
+            pinjaman_id: pinjamanId,
+            status: { [Op.ne]: 'lunas' }
+          },
+          transaction: t
+        });
+
+        if (sisaBelumLunas === 0) {
+          await Pinjaman.update(
+            { status: 'selesai' },
+            { where: { pinjaman_id: pinjamanId }, transaction: t }
+          );
+        }
+      }
+
+      await t.commit();
+    } catch (txError) {
+      await t.rollback();
+      console.error('Bulk update angsuran transaction error:', txError);
+      return res.status(500).json({ message: 'Terjadi kesalahan server saat mencatat pembayaran angsuran massal.' });
+    }
+
+    // Send notifications outside transaction
+    for (const notif of notificationsToSend) {
+      if (notif.memberUserId) {
+        Notifikasi.create({
+          user_id: notif.memberUserId,
+          judul: 'Pembayaran Angsuran Dicatat',
+          pesan: `Pembayaran angsuran ke-${notif.angsuranKe} sebesar Rp ${notif.nominalFmt} telah dicatat sebagai lunas melalui ${payType.replace(/_/g, ' ')}.`,
+          tipe: 'pembayaran',
+          link: '/angsuran'
+        }).catch(err => console.error('Notifikasi DB error:', err.message));
+
+        if (notif.memberEmail) {
+          sendNotificationEmail(
+            notif.memberEmail,
+            'Pembayaran Angsuran Dicatat Lunas',
+            `<p>Halo <strong>${notif.namaLengkap}</strong>,</p>
+             <p>Pembayaran angsuran ke-<strong>${notif.angsuranKe}</strong> untuk pinjaman <strong>${notif.nomorPinjaman}</strong> sebesar <strong>Rp ${notif.nominalFmt}</strong> telah dicatat sebagai lunas melalui ${payType.replace(/_/g, ' ')}.</p>
+             <p>Terima kasih atas kedisiplinan Anda dalam bertransaksi bersama Koperasi.</p>`
+          ).catch(e => console.log('Email notification non-blocking ignore error:', e.message));
+        }
       }
     }
 
-    res.json({ message: 'Status angsuran berhasil diperbarui menjadi lunas.' });
+    let message = `Berhasil mencatat ${processedCount} pembayaran angsuran sebagai lunas.`;
+    if (skippedCount > 0) {
+      message += ` (${skippedCount} angsuran dilewati karena sudah lunas).`;
+    }
+
+    res.json({
+      message,
+      processedCount,
+      skippedCount
+    });
   } catch (error) {
     console.error('Bulk update angsuran error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server saat memperbarui data.' });
+    res.status(500).json({ message: 'Terjadi kesalahan server saat mencatat pembayaran angsuran.' });
   }
 };

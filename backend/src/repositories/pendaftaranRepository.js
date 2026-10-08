@@ -1,4 +1,4 @@
-const { Pendaftaran, Anggota, User, Simpanan } = require('../models');
+const { Pendaftaran, Anggota, User, Simpanan, Transaksi } = require('../models');
 
 class PendaftaranRepository {
   async findByAnggotaId(anggotaId, transaction = null) {
@@ -8,15 +8,33 @@ class PendaftaranRepository {
     });
   }
 
+  async findAll(options = {}, transaction = null) {
+    return await Pendaftaran.findAll({
+      ...options,
+      transaction
+    });
+  }
+
   async findByIdWithDetails(pendaftaranId, transaction = null) {
     return await Pendaftaran.findByPk(pendaftaranId, {
-      include: [{
-        association: 'anggota',
-        include: [
-          { association: 'user' },
-          { model: Simpanan, as: 'simpanan', where: { jenis: 'pokok' }, required: false }
-        ]
-      }],
+      include: [
+        {
+          association: 'anggota',
+          include: [
+            { association: 'user' },
+            { 
+              model: Simpanan, 
+              as: 'simpanan', 
+              where: { jenis: 'pokok' }, 
+              required: false,
+              include: [
+                { model: Transaksi, as: 'transaksi', required: false }
+              ]
+            }
+          ]
+        },
+        { association: 'dokumen' }
+      ],
       transaction
     });
   }

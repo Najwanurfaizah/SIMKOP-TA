@@ -7,7 +7,7 @@ const Pendaftaran = sequelize.define('Pendaftaran', {
   anggota_id: { type: DataTypes.INTEGER, allowNull: false, unique: true },
   nip_nik: { type: DataTypes.STRING(50), allowNull: false },
   nama_lengkap: { type: DataTypes.STRING(150), allowNull: false },
-  jenis_kelamin: { type: DataTypes.ENUM('L', 'P'), allowNull: false },
+  jenis_kelamin: { type: DataTypes.ENUM('L', 'P'), allowNull: true },
   tempat_lahir: { type: DataTypes.STRING(100) },
   tanggal_lahir: { type: DataTypes.DATEONLY },
   alamat: { type: DataTypes.TEXT },

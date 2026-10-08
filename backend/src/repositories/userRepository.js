@@ -2,8 +2,9 @@ const { User, Role } = require('../models');
 
 class UserRepository {
   async findByEmail(email, transaction = null) {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
     return await User.findOne({
-      where: { email },
+      where: { email: normalizedEmail },
       include: [{ association: 'userRole' }, { association: 'anggota' }],
       transaction
     });

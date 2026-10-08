@@ -1,18 +1,39 @@
 const authService = require('../services/authService');
 const userRepository = require('../repositories/userRepository');
 
-const publicUser = (user, anggota = null) => ({
-  user_id: user.user_id,
-  id: user.user_id,
-  email: user.email,
-  role_id: user.role_id,
-  role: user.userRole?.nama_role?.toLowerCase(),
-  is_active: user.is_active,
-  is_email_verified: !!user.email_verified_at,
-  status_keanggotaan: anggota?.status_keanggotaan || null,
-  no_anggota: anggota?.no_anggota || null,
-  nip_nik: anggota?.nip_nik || null
-});
+const publicUser = (user, anggota = null) => {
+  const member = anggota || user.anggota || null;
+  return {
+    user_id: user.user_id,
+    id: user.user_id,
+    email: user.email,
+    nama_lengkap: user.nama_lengkap || member?.nama_lengkap || (user.role_id === 2 ? 'Bendahara Koperasi' : (user.role_id === 3 ? 'Ketua Koperasi' : null)),
+    no_hp: user.no_hp || member?.no_hp || null,
+    foto_profil: user.foto_profil || null,
+    role_id: user.role_id,
+    role: user.userRole?.nama_role?.toLowerCase(),
+    is_active: user.is_active,
+    is_email_verified: !!user.email_verified_at,
+    status_keanggotaan: member?.status_keanggotaan || null,
+    status_kepegawaian: member?.status_kepegawaian || null,
+    no_anggota: member?.no_anggota || null,
+    nip_nik: member?.nip_nik || null,
+    tanggal_bergabung: member?.tanggal_bergabung || null,
+    anggota: member ? {
+      anggota_id: member.anggota_id,
+      id: member.anggota_id,
+      no_anggota: member.no_anggota,
+      nip_nik: member.nip_nik,
+      nama_lengkap: member.nama_lengkap,
+      status_keanggotaan: member.status_keanggotaan,
+      status_kepegawaian: member.status_kepegawaian,
+      tanggal_bergabung: member.tanggal_bergabung,
+      tanggal_daftar: member.tanggal_daftar,
+      bank: member.bank,
+      no_rekening: member.no_rekening
+    } : null
+  };
+};
 
 exports.register = async (req, res) => {
   try {
@@ -26,7 +47,8 @@ exports.register = async (req, res) => {
         user_id: result.user.user_id,
         nip_nik: result.anggota.nip_nik,
         email: result.user.email
-      }
+      },
+      token: result.token
     });
   } catch (error) {
     console.error('Register error:', error);
@@ -83,7 +105,7 @@ exports.verifyEmail = async (req, res) => {
 
 exports.getMe = async (req, res) => {
   try {
-    const userId = req.user.user_id || req.user.id;
+    const userId = req.user.user_id;
     const user = await userRepository.findById(userId);
 
     if (!user) {
@@ -101,7 +123,7 @@ exports.getMe = async (req, res) => {
 
 exports.resendVerification = async (req, res) => {
   try {
-    const userId = req.user.user_id || req.user.id;
+    const userId = req.user.user_id;
     await authService.resendVerification(userId);
     return res.json({ message: 'Email verifikasi berhasil dikirim ulang.' });
   } catch (error) {
@@ -139,5 +161,23 @@ exports.resetPassword = async (req, res) => {
       return res.status(400).json({ message: error.message.replace('VALIDATION_ERROR: ', '') });
     }
     return res.status(500).json({ message: 'Terjadi kesalahan server.' });
+  }
+};
+
+exports.aktivasiAkun = async (req, res) => {
+  try {
+    const { token } = req.params;
+    const { password } = req.body;
+    const result = await authService.aktivasiAkun(token, password);
+    return res.json(result);
+  } catch (error) {
+    console.error('Aktivasi akun error:', error);
+    if (error.message.startsWith('VALIDATION_ERROR:')) {
+      return res.status(400).json({ message: error.message.replace('VALIDATION_ERROR: ', '') });
+    }
+    if (error.message.startsWith('NOT_FOUND:')) {
+      return res.status(404).json({ message: error.message.replace('NOT_FOUND: ', '') });
+    }
+    return res.status(500).json({ message: 'Terjadi kesalahan server saat aktivasi akun.' });
   }
 };

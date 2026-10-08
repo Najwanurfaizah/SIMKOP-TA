@@ -1,20 +1,36 @@
 export type Role = 'anggota' | 'bendahara' | 'ketua' | string;
 
 export interface UserAnggota {
-  status_keanggotaan?: string;
-  tanggal_bergabung?: string;
+  anggota_id?: number | string;
+  id?: number | string;
+  no_anggota?: string | null;
+  nip_nik?: string | null;
+  nama_lengkap?: string | null;
+  status_keanggotaan?: string | null;
+  status_kepegawaian?: 'pns' | 'non_pns' | string | null;
+  tanggal_bergabung?: string | null;
+  tanggal_daftar?: string | null;
+  bank?: string | null;
+  no_rekening?: string | null;
   [key: string]: unknown;
 }
 
 export interface User {
   id?: number | string;
+  user_id?: number | string;
   nama_lengkap?: string;
+  jenis_kelamin?: 'L' | 'P';
   email?: string;
   role?: Role;
+  role_id?: number;
   nip_nik?: string;
+  no_anggota?: string;
+  status_keanggotaan?: string;
+  status_kepegawaian?: 'pns' | 'non_pns' | string | null;
+  tanggal_bergabung?: string | null;
+  is_active?: boolean;
+  is_email_verified?: boolean;
   anggota?: UserAnggota | null;
-  // additional known fields can be added here as optional
-  // unknown extra fields from API are represented with an index signature of unknown
   [key: string]: unknown;
 }
 

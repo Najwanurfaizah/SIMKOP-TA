@@ -6,8 +6,8 @@ const upload = require('../middleware/upload');
 
 // Calon Anggota routes (Users with role 'anggota' but status 'calon')
 router.get('/status', authenticate, authorize('anggota'), pendaftaranController.getStatus);
-router.post('/form', authenticate, authorize('anggota'), requireEmailVerified, pendaftaranController.submitForm);
-router.post('/dokumen', authenticate, authorize('anggota'), requireEmailVerified,
+router.post('/form', authenticate, authorize('anggota'), pendaftaranController.submitForm);
+router.post('/dokumen', authenticate, authorize('anggota'),
   upload.fields([
     { name: 'dokumen_ktp', maxCount: 1 },
     { name: 'dokumen_sk_kerja', maxCount: 1 },

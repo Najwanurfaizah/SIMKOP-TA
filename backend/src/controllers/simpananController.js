@@ -1,222 +1,101 @@
-const { Simpanan, Anggota, Transaksi, User, SystemSettings } = require('../models');
-const { createTransaction } = require('../services/midtransService');
+const { Simpanan, Anggota, Transaksi, User, SystemSettings, Notifikasi } = require('../models');
 const { Op } = require('sequelize');
 
-// Get simpanan anggota
+/**
+ * GET /api/simpanan
+ * Get simpanan summary and records for the logged-in member (Anggota)
+ */
 exports.getSimpanan = async (req, res) => {
   try {
-    const anggota = await Anggota.findOne({ where: { user_id: req.user.id } });
+    const userId = req.user.user_id || req.user.id;
+    const anggota = await Anggota.findOne({ where: { user_id: userId } });
     if (!anggota) {
       return res.status(404).json({ message: 'Data anggota tidak ditemukan.' });
     }
 
+    // 1. Simpanan Pokok (hanya jika lunas)
     const simpananPokok = await Simpanan.findOne({
       where: { anggota_id: anggota.anggota_id, jenis: 'pokok', status: 'lunas' }
     });
 
+    // 2. Seluruh riwayat Simpanan Wajib (terurut periode terbaru)
     const simpananWajib = await Simpanan.findAll({
       where: { anggota_id: anggota.anggota_id, jenis: 'wajib' },
-      order: [['periode', 'DESC']]
+      order: [
+        ['periode', 'DESC'],
+        ['created_at', 'DESC']
+      ]
     });
+
+    // 3. Hitung akumulasi yang lunas (pending tidak dihitung ke saldo simpanan)
+    const totalSimpananPokok = simpananPokok ? parseFloat(simpananPokok.jumlah) : 0;
 
     const totalSimpananWajib = await Simpanan.sum('jumlah', {
       where: { anggota_id: anggota.anggota_id, jenis: 'wajib', status: 'lunas' }
     }) || 0;
 
-    const totalSimpanan = (simpananPokok ? parseFloat(simpananPokok.jumlah) : 0) + totalSimpananWajib;
+    const totalSimpanan = totalSimpananPokok + totalSimpananWajib;
+
+    // Hitung kewajiban simpanan wajib yang belum dicatat lunas
+    const kewajibanPendingCount = simpananWajib.filter(s => s.status === 'pending' || s.status === 'belum_bayar').length;
 
     res.json({
       simpananPokok,
       simpananWajib,
+      totalSimpananPokok,
       totalSimpananWajib,
-      totalSimpanan
+      totalSimpanan,
+      kewajibanPendingCount
     });
   } catch (error) {
     console.error('Get simpanan error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server.' });
-  }
-};
-
-// Bayar simpanan wajib
-exports.bayarSimpananWajib = async (req, res) => {
-  try {
-    const { simpanan_id } = req.body;
-    const anggota = await Anggota.findOne({ where: { user_id: req.user.id } });
-
-    const simpanan = await Simpanan.findOne({
-      where: { simpanan_id: simpanan_id, anggota_id: anggota.anggota_id, jenis: 'wajib', status: 'pending' }
-    });
-
-    // Validate Simpanan
-    if (!simpanan) {
-      return res.status(404).json({ message: 'Tagihan simpanan wajib tidak ditemukan atau sudah lunas.' });
-    }
-
-    const orderId = `SIMPWJB-${anggota.anggota_id}-${simpanan.simpanan_id}-${Date.now()}`;
-
-    // Create Transaksi attempt
-    const transaksi = await Transaksi.create({
-      user_id: req.user.id,
-      tipe: 'simpanan_wajib',
-      simpanan_id: simpanan.simpanan_id,
-      jumlah: simpanan.jumlah,
-      midtrans_order_id: orderId,
-      status: 'pending'
-    });
-
-    // Create Midtrans transaction
-    const itemDetails = [{
-      id: `simpanan-wajib-${simpanan.simpanan_id}`,
-      price: parseFloat(simpanan.jumlah),
-      quantity: 1,
-      name: `Simpanan Wajib ${simpanan.periode}`
-    }];
-
-    const customerDetails = {
-      first_name: anggota.nama_lengkap,
-      email: req.user.email
-    };
-
-    const midtransResult = await createTransaction(orderId, parseFloat(simpanan.jumlah), itemDetails, customerDetails);
-
-    await transaksi.update({
-      snap_token: midtransResult.token,
-      redirect_url: midtransResult.redirect_url
-    });
-
-    res.json({
-      message: 'Transaksi pembayaran Simpanan Wajib berhasil dibuat.',
-      snapToken: midtransResult.token,
-      redirectUrl: midtransResult.redirect_url,
-      orderId
-    });
-  } catch (error) {
-    console.error('Bayar simpanan wajib error:', error);
     res.status(500).json({ message: 'Terjadi kesalahan server.', error: error.message });
   }
 };
 
-// Bayar simpanan wajib bulan ini (create record if not exists, then pay)
-exports.bayarSimpananWajibBulanIni = async (req, res) => {
-  try {
-    const anggota = await Anggota.findOne({ where: { user_id: req.user.id } });
-    if (!anggota) {
-      return res.status(404).json({ message: 'Data anggota tidak ditemukan.' });
-    }
-
-    // Get nominal from settings
-    const setting = await SystemSettings.findOne({ where: { setting_key: 'simpanan_wajib' } });
-    const nominal = setting ? parseFloat(setting.setting_value) : 100000;
-
-    // Get current period
-    const now = new Date();
-    const periode = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-
-    // Check if already exists and paid for this period
-    let simpanan = await Simpanan.findOne({
-      where: {
-        anggota_id: anggota.anggota_id,
-        jenis: 'wajib',
-        periode: periode
-      }
-    });
-
-    if (simpanan && simpanan.status === 'lunas') {
-      return res.status(400).json({ message: `Simpanan Wajib bulan ini (${periode}) sudah lunas.` });
-    }
-
-    // Create simpanan if it doesn't exist at all
-    if (!simpanan) {
-      simpanan = await Simpanan.create({
-        anggota_id: anggota.anggota_id,
-        jenis: 'wajib',
-        jumlah: nominal,
-        periode: periode,
-        status: 'pending'
-      });
-    }
-
-    const orderId = `SIMPWJB-${anggota.anggota_id}-${simpanan.simpanan_id}-${Date.now()}`;
-
-    // Create Midtrans transaction
-    const itemDetails = [{
-      id: `simpanan-wajib-${simpanan.simpanan_id}`,
-      price: nominal,
-      quantity: 1,
-      name: `Simpanan Wajib ${periode}`
-    }];
-
-    const customerDetails = {
-      first_name: anggota.nama_lengkap,
-      email: req.user.email
-    };
-
-    const midtransResult = await createTransaction(orderId, nominal, itemDetails, customerDetails);
-
-    // Create Transaksi attempt (1 tagihan -> n transaksi)
-    const transaksi = await Transaksi.create({
-      user_id: req.user.id,
-      tipe: 'simpanan_wajib',
-      simpanan_id: simpanan.simpanan_id,
-      jumlah: nominal,
-      midtrans_order_id: orderId,
-      snap_token: midtransResult.token,
-      redirect_url: midtransResult.redirect_url,
-      status: 'pending'
-    });
-
-    res.json({
-      message: 'Transaksi pembayaran Simpanan Wajib berhasil dibuat.',
-      snapToken: midtransResult.token,
-      redirectUrl: midtransResult.redirect_url,
-      orderId
-    });
-  } catch (error) {
-    console.error('Bayar simpanan wajib bulan ini error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server.', error: error.message });
-  }
-};
-
-// Riwayat simpanan
-exports.getRiwayat = async (req, res) => {
-  try {
-    const anggota = await Anggota.findOne({ where: { user_id: req.user.id } });
-    const simpanan = await Simpanan.findAll({
-      where: { anggota_id: anggota.anggota_id, status: 'lunas' },
-      order: [['tanggal_pembayaran', 'DESC']]
-    });
-    res.json({ simpanan });
-  } catch (error) {
-    console.error('Get riwayat error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server.' });
-  }
-};
-
-// Monitoring simpanan (Bendahara)
+/**
+ * GET /api/simpanan/monitoring
+ * Monitoring Simpanan (Bendahara)
+ * Mendukung filter: status ('all'/'pending'/'lunas'), jenis ('all'/'pokok'/'wajib'), periode (YYYY-MM), search, pagination
+ */
 exports.getMonitoring = async (req, res) => {
   try {
-    const { jenis, status, search, page = 1, limit = 10 } = req.query;
+    const { jenis, status, periode, search, page = 1, limit = 10 } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     const where = {};
-    if (jenis) where.jenis = jenis;
-    if (status) {
-      where.status = status;
-    } else {
-      where.status = 'lunas';
+
+    // Filter jenis
+    if (jenis && jenis !== 'all') {
+      where.jenis = jenis;
+    }
+
+    // Filter status: jika 'pending', 'lunas', atau default tampilkan semua
+    if (status && status !== 'all') {
+      if (status === 'pending' || status === 'belum_lunas') {
+        where.status = { [Op.in]: ['pending', 'belum_bayar'] };
+      } else {
+        where.status = status;
+      }
+    }
+
+    // Filter periode (YYYY-MM)
+    if (periode && periode.trim() !== '') {
+      where.periode = periode.trim();
     }
 
     const include = [{
       model: Anggota,
       as: 'anggota',
-      attributes: ['nama_lengkap', 'no_anggota', 'nip_nik']
+      attributes: ['anggota_id', 'nama_lengkap', 'no_anggota', 'nip_nik', 'unit_kerja', 'status_keanggotaan']
     }];
 
-    if (search) {
+    if (search && search.trim() !== '') {
       include[0].where = {
         [Op.or]: [
-          { nama_lengkap: { [Op.like]: `%${search}%` } },
-          { no_anggota: { [Op.like]: `%${search}%` } }
+          { nama_lengkap: { [Op.like]: `%${search.trim()}%` } },
+          { no_anggota: { [Op.like]: `%${search.trim()}%` } },
+          { nip_nik: { [Op.like]: `%${search.trim()}%` } }
         ]
       };
     }
@@ -224,16 +103,35 @@ exports.getMonitoring = async (req, res) => {
     const { count, rows } = await Simpanan.findAndCountAll({
       where,
       include,
-      order: [['created_at', 'DESC']],
+      order: [
+        ['created_at', 'DESC'],
+        ['simpanan_id', 'DESC']
+      ],
       limit: parseInt(limit),
       offset
     });
 
+    // Summary kalkulasi
     const totalSimpananLunas = await Simpanan.sum('jumlah', { where: { status: 'lunas' } }) || 0;
+    const totalPokokLunas = await Simpanan.sum('jumlah', { where: { jenis: 'pokok', status: 'lunas' } }) || 0;
+    const totalWajibLunas = await Simpanan.sum('jumlah', { where: { jenis: 'wajib', status: 'lunas' } }) || 0;
+    const totalWajibPending = await Simpanan.sum('jumlah', {
+      where: { jenis: 'wajib', status: { [Op.in]: ['pending', 'belum_bayar'] } }
+    }) || 0;
+    const countPending = await Simpanan.count({
+      where: { jenis: 'wajib', status: { [Op.in]: ['pending', 'belum_bayar'] } }
+    });
 
     res.json({
       simpanan: rows,
       totalSimpananLunas,
+      summary: {
+        totalSimpananLunas,
+        totalPokokLunas,
+        totalWajibLunas,
+        totalWajibPending,
+        countPending
+      },
       pagination: {
         total: count,
         page: parseInt(page),
@@ -243,26 +141,131 @@ exports.getMonitoring = async (req, res) => {
     });
   } catch (error) {
     console.error('Get monitoring error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server.' });
+    res.status(500).json({ message: 'Terjadi kesalahan server.', error: error.message });
   }
 };
 
-// Update Massal (Bulk Update) Simpanan Wajib (Bendahara) - Potong Gaji
+/**
+ * POST /api/simpanan/bulk-update
+ * Catat Hasil Potongan Gaji Simpanan Wajib (Bendahara)
+ * Menerima array simpanan_ids, memvalidasi hanya Simpanan Wajib yang belum lunas,
+ * mengupdate status menjadi lunas, mencatat keterangan audit, dan mengirim notifikasi ke anggota.
+ */
 exports.bulkUpdateSimpananWajib = async (req, res) => {
   try {
-    const { simpanan_ids } = req.body;
+    const { simpanan_ids, catatan, tanggal_pencatatan } = req.body;
+
     if (!simpanan_ids || !Array.isArray(simpanan_ids) || simpanan_ids.length === 0) {
       return res.status(400).json({ message: 'Tidak ada data simpanan yang dipilih.' });
     }
 
-    await Simpanan.update(
-      { status: 'lunas', tanggal_pembayaran: new Date() },
-      { where: { simpanan_id: { [Op.in]: simpanan_ids } } }
-    );
+    // 1. Ambil hanya Simpanan Wajib yang sesuai dengan ID (Simpanan Pokok TIDAK BOLEH diproses lewat potong gaji)
+    const targetSimpanans = await Simpanan.findAll({
+      where: {
+        simpanan_id: { [Op.in]: simpanan_ids },
+        jenis: 'wajib'
+      },
+      include: [{
+        model: Anggota,
+        as: 'anggota',
+        attributes: ['anggota_id', 'user_id', 'nama_lengkap']
+      }]
+    });
 
-    res.json({ message: 'Status simpanan berhasil diperbarui menjadi lunas.' });
+    // 2. Filter hanya yang statusnya belum lunas (mencegah double payment / update berulang)
+    const toProcess = targetSimpanans.filter(s => s.status !== 'lunas');
+    const skippedCount = simpanan_ids.length - toProcess.length;
+
+    if (toProcess.length === 0) {
+      return res.status(200).json({
+        message: 'Semua data simpanan yang dipilih sudah berstatus lunas atau tidak valid untuk diproses.',
+        processedCount: 0,
+        skippedCount: simpanan_ids.length
+      });
+    }
+
+    const tglBayar = tanggal_pencatatan ? new Date(tanggal_pencatatan) : new Date();
+
+    // 3. Update setiap simpanan dan kirim notifikasi ke anggota
+    for (const simpanan of toProcess) {
+      const keteranganAudit = catatan && String(catatan).trim() !== ''
+        ? String(catatan).trim()
+        : (simpanan.periode ? `Hasil potongan gaji periode ${simpanan.periode}` : 'Hasil potongan gaji (Payroll)');
+
+      await simpanan.update({
+        status: 'lunas',
+        tanggal_pembayaran: tglBayar,
+        keterangan: keteranganAudit
+      });
+
+      // Kirim notifikasi in-app ke anggota
+      if (simpanan.anggota && simpanan.anggota.user_id) {
+        const nominalFmt = parseFloat(simpanan.jumlah).toLocaleString('id-ID');
+        const periodeInfo = simpanan.periode ? ` Periode ${simpanan.periode}` : '';
+        await Notifikasi.create({
+          user_id: simpanan.anggota.user_id,
+          judul: `Simpanan Wajib${periodeInfo} Dicatat Lunas`,
+          pesan: `Hasil pemotongan gaji Simpanan Wajib${periodeInfo} sebesar Rp ${nominalFmt} telah dicatat lunas oleh Bendahara di SIMKOP.`,
+          tipe: 'simpanan',
+          link: '/simpanan'
+        }).catch(e => console.log('Notification error (ignored):', e.message));
+      }
+    }
+
+    res.json({
+      message: `Berhasil mencatat hasil potongan gaji untuk ${toProcess.length} simpanan wajib.`,
+      processedCount: toProcess.length,
+      skippedCount
+    });
   } catch (error) {
     console.error('Bulk update simpanan error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server saat memperbarui data.' });
+    res.status(500).json({ message: 'Terjadi kesalahan server saat mencatat hasil potongan gaji.', error: error.message });
+  }
+};
+
+/**
+ * POST /api/simpanan/bayar-wajib
+ * (Online payment via Midtrans dinonaktifkan sesuai aturan SIMKOP)
+ */
+exports.bayarSimpananWajib = async (req, res) => {
+  return res.status(403).json({
+    message: 'Pembayaran Simpanan Wajib mandiri via Midtrans tidak aktif. Pembayaran Simpanan Wajib dicatat oleh Bendahara berdasarkan potongan gaji atau pembayaran yang diterima koperasi.'
+  });
+};
+
+/**
+ * POST /api/simpanan/bayar-wajib-bulan-ini
+ * (Online payment via Midtrans dinonaktifkan sesuai aturan SIMKOP)
+ */
+exports.bayarSimpananWajibBulanIni = async (req, res) => {
+  return res.status(403).json({
+    message: 'Pembayaran Simpanan Wajib mandiri via Midtrans tidak aktif. Pembayaran Simpanan Wajib dicatat oleh Bendahara berdasarkan potongan gaji atau pembayaran yang diterima koperasi.'
+  });
+};
+
+/**
+ * GET /api/simpanan/riwayat
+ * Riwayat simpanan lunas anggota
+ */
+exports.getRiwayat = async (req, res) => {
+  try {
+    const userId = req.user.user_id || req.user.id;
+    const anggota = await Anggota.findOne({ where: { user_id: userId } });
+    if (!anggota) {
+      return res.status(404).json({ message: 'Data anggota tidak ditemukan.' });
+    }
+
+    const simpanan = await Simpanan.findAll({
+      where: { anggota_id: anggota.anggota_id, status: 'lunas' },
+      order: [
+        ['tanggal_pembayaran', 'DESC'],
+        ['created_at', 'DESC']
+      ]
+    });
+
+    res.json({ simpanan });
+  } catch (error) {
+    console.error('Get riwayat error:', error);
+    res.status(500).json({ message: 'Terjadi kesalahan server.', error: error.message });
   }
 };

@@ -8,6 +8,7 @@ const Pencairan = sequelize.define('Pencairan', {
   jumlah_pencairan: { type: DataTypes.DECIMAL(15, 2), allowNull: false },
   bank_tujuan: { type: DataTypes.STRING(100) },
   no_rekening_tujuan: { type: DataTypes.STRING(50) },
+  bukti_pencairan: { type: DataTypes.STRING(255) },
   status: { type: DataTypes.ENUM('menunggu', 'dicairkan', 'gagal'), defaultValue: 'menunggu' },
   dicairkan_oleh: { type: DataTypes.INTEGER },
   keterangan: { type: DataTypes.TEXT }

@@ -1,18 +1,33 @@
-const { Pinjaman, Anggota, Angsuran, User, Notifikasi, SystemSettings, Pencairan, Simpanan } = require('../models');
+const { Pinjaman, Anggota, Angsuran, User, Notifikasi, SystemSettings, Pencairan, Simpanan, Transaksi, sequelize } = require('../models');
 const { sendNotificationEmail } = require('../services/emailService');
 const { Op } = require('sequelize');
 
 // Ajukan pinjaman (Anggota)
 exports.ajukanPinjaman = async (req, res) => {
   try {
-    const { jumlah_pinjaman, tenor, tujuan } = req.body; // Removed bank, no_rekening here, moved to pencairan phase or using anggota's default
-    const anggota = await Anggota.findOne({ where: { user_id: req.user.id } });
+    const { jumlah_pinjaman, tenor, tujuan, tanda_tangan_pemohon } = req.body;
+    const anggota = await Anggota.findOne({ where: { user_id: req.user.user_id || req.user.id } });
 
     if (!anggota || anggota.status_keanggotaan !== 'aktif') {
       return res.status(400).json({ message: 'Anda bukan anggota aktif.' });
     }
 
-    // Check membership duration (must be >= 6 months)
+    if (!tanda_tangan_pemohon) {
+      return res.status(400).json({ message: 'Tanda tangan digital pemohon wajib dibubuhkan.' });
+    }
+
+    const nominalPengajuan = parseFloat(jumlah_pinjaman);
+    const tenorPengajuan = parseInt(tenor, 10);
+
+    if (isNaN(nominalPengajuan) || nominalPengajuan <= 0) {
+      return res.status(400).json({ message: 'Nominal pinjaman tidak valid.' });
+    }
+
+    if (isNaN(tenorPengajuan) || tenorPengajuan <= 0) {
+      return res.status(400).json({ message: 'Tenor pinjaman tidak valid.' });
+    }
+
+    // 1. Check membership duration (must be >= 6 months)
     if (anggota.tanggal_bergabung) {
       const tglBergabung = new Date(anggota.tanggal_bergabung);
       const sekarang = new Date();
@@ -27,7 +42,7 @@ exports.ajukanPinjaman = async (req, res) => {
       return res.status(400).json({ message: 'Data tanggal bergabung tidak valid.' });
     }
 
-    // Check if member has at least 6 lunas Simpanan Wajib
+    // 2. Check if member has at least 6 lunas Simpanan Wajib
     const countSimpananWajib = await Simpanan.count({
       where: {
         anggota_id: anggota.anggota_id,
@@ -40,37 +55,142 @@ exports.ajukanPinjaman = async (req, res) => {
       return res.status(400).json({ message: `Anda baru memiliki ${countSimpananWajib} simpanan wajib yang lunas. Syarat pengajuan pinjaman adalah minimal 6 bulan simpanan.` });
     }
 
-    // Check if there's an active loan
-    const activeLoan = await Pinjaman.findOne({
+    // 3. Check for in-progress / pending loan applications
+    const pendingLoan = await Pinjaman.findOne({
       where: {
         anggota_id: anggota.anggota_id,
-        status: { [Op.in]: ['diajukan', 'ditinjau', 'disetujui_ketua', 'dicairkan'] }
+        status: { [Op.in]: ['diajukan', 'ditinjau', 'disetujui_ketua'] }
       }
     });
 
-    if (activeLoan) {
-      return res.status(400).json({ message: 'Anda masih memiliki pinjaman aktif atau dalam proses pengajuan.' });
+    if (pendingLoan) {
+      return res.status(400).json({ message: 'Anda masih memiliki pengajuan pinjaman yang sedang dalam proses verifikasi atau persetujuan.' });
     }
 
-    // Determine loan type
-    const previousLoans = await Pinjaman.count({
-      where: { anggota_id: anggota.anggota_id, status: { [Op.in]: ['selesai', 'dicairkan'] } }
+    // 4. Query active loan and loan history
+    const activeLoan = await Pinjaman.findOne({
+      where: {
+        anggota_id: anggota.anggota_id,
+        status: 'dicairkan'
+      }
     });
-    const jenisPinjaman = previousLoans > 0 ? 'berikutnya' : 'pertama';
 
-    // Get max settings
-    const maxAngsuranSetting = await SystemSettings.findOne({ where: { setting_key: 'max_lama_angsuran' } });
-    const maxAngsuran = maxAngsuranSetting ? parseInt(maxAngsuranSetting.setting_value) : 36;
+    const completedLoansCount = await Pinjaman.count({
+      where: {
+        anggota_id: anggota.anggota_id,
+        status: 'selesai'
+      }
+    });
 
-    const maxPinjamanSetting = await SystemSettings.findOne({ where: { setting_key: 'max_pinjaman' } });
-    const maxPinjaman = maxPinjamanSetting ? parseFloat(maxPinjamanSetting.setting_value) : 50000000;
+    const isPns = anggota.status_kepegawaian === 'pns';
+    const maxPlafondPegawai = isPns ? 40000000 : 20000000;
+    const maxTenorPegawai = isPns ? 40 : 30;
 
-    if (tenor > maxAngsuran) {
-      return res.status(400).json({ message: `Tenor maksimal ${maxAngsuran} bulan.` });
-    }
+    let jenisPinjaman;
+    let pinjamanSebelumnyaId = null;
+    let sisaPinjamanLama = 0;
+    let danaRisiko = 0;
+    let jumlahDitransfer = nominalPengajuan;
 
-    if (jumlah_pinjaman > maxPinjaman) {
-      return res.status(400).json({ message: `Jumlah pinjaman maksimal Rp ${maxPinjaman.toLocaleString('id-ID')}.` });
+    // 5. Determine Loan Category & Validation
+    if (activeLoan) {
+      // PERPANJANGAN: Member has an active loan
+      const countLunas = await Angsuran.count({
+        where: {
+          pinjaman_id: activeLoan.pinjaman_id,
+          status: 'lunas'
+        }
+      });
+
+      if (countLunas < 3) {
+        return res.status(400).json({
+          message: `Perpanjangan pinjaman hanya dapat diajukan apabila sudah melunasi minimal 3 kali angsuran (saat ini baru ${countLunas} kali angsuran lunas).`
+        });
+      }
+
+      // Check limits based on employment status
+      if (tenorPengajuan > maxTenorPegawai) {
+        return res.status(400).json({
+          message: `Tenor maksimal untuk pegawai ${isPns ? 'PNS' : 'Non-PNS'} adalah ${maxTenorPegawai} bulan.`
+        });
+      }
+
+      if (nominalPengajuan > maxPlafondPegawai) {
+        return res.status(400).json({
+          message: `Jumlah pinjaman maksimal untuk pegawai ${isPns ? 'PNS' : 'Non-PNS'} adalah Rp ${maxPlafondPegawai.toLocaleString('id-ID')}.`
+        });
+      }
+
+      jenisPinjaman = 'perpanjangan';
+      pinjamanSebelumnyaId = activeLoan.pinjaman_id;
+
+      // Calculate sisa pinjaman lama (sum of unpaid principal from active loan)
+      const unpaidAngsuran = await Angsuran.findAll({
+        where: {
+          pinjaman_id: activeLoan.pinjaman_id,
+          status: { [Op.ne]: 'lunas' }
+        }
+      });
+
+      sisaPinjamanLama = 0;
+      unpaidAngsuran.forEach(a => {
+        sisaPinjamanLama += parseFloat(a.jumlah_pokok || 0);
+      });
+      sisaPinjamanLama = Math.round(sisaPinjamanLama * 100) / 100;
+
+      // Calculate Dana Risiko (1% of new loan amount)
+      const danaRisikoSetting = await SystemSettings.findOne({ where: { setting_key: 'dana_risiko_persen' } });
+      const danaRisikoPersen = danaRisikoSetting ? parseFloat(danaRisikoSetting.setting_value) : 1;
+      danaRisiko = Math.round((nominalPengajuan * (danaRisikoPersen / 100)) * 100) / 100;
+
+      // Calculate Net Disbursed Amount
+      jumlahDitransfer = Math.round((nominalPengajuan - sisaPinjamanLama - danaRisiko) * 100) / 100;
+
+      if (jumlahDitransfer <= 0) {
+        return res.status(400).json({
+          message: `Jumlah pinjaman baru (Rp ${nominalPengajuan.toLocaleString('id-ID')}) harus lebih besar dari sisa pinjaman lama (Rp ${sisaPinjamanLama.toLocaleString('id-ID')}) ditambah dana risiko (Rp ${danaRisiko.toLocaleString('id-ID')}).`
+        });
+      }
+
+    } else if (completedLoansCount === 0) {
+      // PINJAMAN PERTAMA: Never had a loan before
+      jenisPinjaman = 'pertama';
+
+      if (tenorPengajuan > 10) {
+        return res.status(400).json({ message: 'Tenor pinjaman pertama maksimal 10 bulan.' });
+      }
+
+      if (nominalPengajuan > 5000000) {
+        return res.status(400).json({ message: 'Jumlah pinjaman pertama maksimal Rp 5.000.000.' });
+      }
+
+    } else if (completedLoansCount === 1) {
+      // PINJAMAN KEDUA: Exactly 1 completed loan in history
+      jenisPinjaman = 'berikutnya';
+
+      if (tenorPengajuan > 10) {
+        return res.status(400).json({ message: 'Tenor pinjaman kedua maksimal 10 bulan.' });
+      }
+
+      if (nominalPengajuan > 10000000) {
+        return res.status(400).json({ message: 'Jumlah pinjaman kedua maksimal Rp 10.000.000.' });
+      }
+
+    } else {
+      // PINJAMAN KETIGA DAN SETERUSNYA (>= 2 completed loans in history)
+      jenisPinjaman = 'berikutnya';
+
+      if (tenorPengajuan > maxTenorPegawai) {
+        return res.status(400).json({
+          message: `Tenor maksimal untuk pegawai ${isPns ? 'PNS' : 'Non-PNS'} adalah ${maxTenorPegawai} bulan.`
+        });
+      }
+
+      if (nominalPengajuan > maxPlafondPegawai) {
+        return res.status(400).json({
+          message: `Jumlah pinjaman maksimal untuk pegawai ${isPns ? 'PNS' : 'Non-PNS'} adalah Rp ${maxPlafondPegawai.toLocaleString('id-ID')}.`
+        });
+      }
     }
 
     // Generate nomor pinjaman
@@ -81,11 +201,16 @@ exports.ajukanPinjaman = async (req, res) => {
     const pinjaman = await Pinjaman.create({
       anggota_id: anggota.anggota_id,
       nomor_pinjaman: nomorPinjaman,
-      jumlah_pinjaman,
+      jumlah_pinjaman: nominalPengajuan,
       jenis_pinjaman: jenisPinjaman,
-      tenor,
+      pinjaman_sebelumnya_id: pinjamanSebelumnyaId,
+      sisa_pinjaman_lama: sisaPinjamanLama,
+      dana_risiko: danaRisiko,
+      jumlah_ditransfer: jumlahDitransfer,
+      tenor: tenorPengajuan,
       tujuan,
       status: 'diajukan',
+      tanda_tangan_pemohon,
       tanggal_pengajuan: new Date()
     });
 
@@ -95,13 +220,13 @@ exports.ajukanPinjaman = async (req, res) => {
       await Notifikasi.create({
         user_id: b.user_id,
         judul: 'Pengajuan Pinjaman Baru',
-        pesan: `${anggota.nama_lengkap} mengajukan pinjaman sebesar Rp ${jumlah_pinjaman.toLocaleString('id-ID')}`,
+        pesan: `${anggota.nama_lengkap} mengajukan pinjaman (${jenisPinjaman}) sebesar Rp ${nominalPengajuan.toLocaleString('id-ID')}`,
         tipe: 'pinjaman',
-        link: `/pinjaman/review/${pinjaman.pinjaman_id}`
-      });
+        link: `/pinjaman/${pinjaman.pinjaman_id}`
+      }).catch(err => console.error('Notifikasi bendahara error:', err.message));
     }
 
-    res.status(201).json({ message: 'Pengajuan pinjaman berhasil.', pinjaman });
+    return res.status(201).json({ message: 'Pengajuan pinjaman berhasil.', pinjaman });
   } catch (error) {
     console.error('Ajukan pinjaman error:', error);
     res.status(500).json({ message: 'Terjadi kesalahan server.' });
@@ -111,9 +236,14 @@ exports.ajukanPinjaman = async (req, res) => {
 // Get pinjaman anggota
 exports.getPinjaman = async (req, res) => {
   try {
-    const anggota = await Anggota.findOne({ where: { user_id: req.user.id } });
+    const userId = req.user.user_id || req.user.id;
+    const anggota = await Anggota.findOne({ where: { user_id: userId } });
+    if (!anggota) {
+      return res.status(404).json({ message: 'Data anggota tidak ditemukan.' });
+    }
     const pinjaman = await Pinjaman.findAll({
       where: { anggota_id: anggota.anggota_id },
+      include: [{ model: Angsuran, as: 'angsuran' }],
       order: [['created_at', 'DESC']]
     });
     res.json({ pinjaman });
@@ -128,16 +258,64 @@ exports.getDetail = async (req, res) => {
   try {
     const pinjaman = await Pinjaman.findByPk(req.params.id, {
       include: [
-        { model: Anggota, as: 'anggota', include: [{ model: User, as: 'user', attributes: ['email'] }] },
-        { model: Angsuran, as: 'angsuran', order: [['angsuran_ke', 'ASC']] },
+        { 
+          model: Anggota, 
+          as: 'anggota', 
+          include: [{ model: User, as: 'user', attributes: ['user_id', 'email', 'nama_lengkap'] }] 
+        },
+        {
+          model: Pinjaman,
+          as: 'pinjaman_sebelumnya',
+          attributes: ['pinjaman_id', 'nomor_pinjaman', 'jumlah_pinjaman', 'tenor', 'status', 'jenis_pinjaman']
+        },
+        { 
+          model: Angsuran, 
+          as: 'angsuran',
+          include: [{
+            model: Transaksi,
+            as: 'transaksi',
+            attributes: [
+              'transaksi_id', 'user_id', 'angsuran_id', 'tipe', 'jumlah',
+              'midtrans_order_id', 'midtrans_transaction_id', 'payment_type',
+              'status', 'transaction_status', 'paid_at', 'created_at'
+            ],
+            include: [{
+              model: User,
+              as: 'user',
+              attributes: ['user_id', 'nama_lengkap', 'email']
+            }]
+          }]
+        },
         { model: Pencairan, as: 'pencairan' },
-        { model: User, as: 'reviewer', attributes: ['email'] },
-        { model: User, as: 'approver', attributes: ['email'] }
+        { 
+          model: User, 
+          as: 'reviewer', 
+          attributes: ['user_id', 'email', 'nama_lengkap'],
+          include: [{ model: Anggota, as: 'anggota', attributes: ['anggota_id', 'nama_lengkap', 'nip_nik'] }]
+        },
+        { 
+          model: User, 
+          as: 'approver', 
+          attributes: ['user_id', 'email', 'nama_lengkap'],
+          include: [{ model: Anggota, as: 'anggota', attributes: ['anggota_id', 'nama_lengkap', 'nip_nik', 'pangkat_golongan', 'jabatan'] }]
+        }
+      ],
+      order: [
+        [{ model: Angsuran, as: 'angsuran' }, 'angsuran_ke', 'ASC'],
+        [{ model: Angsuran, as: 'angsuran' }, { model: Transaksi, as: 'transaksi' }, 'transaksi_id', 'ASC']
       ]
     });
 
     if (!pinjaman) {
       return res.status(404).json({ message: 'Data pinjaman tidak ditemukan.' });
+    }
+
+    if (req.user.role === 'anggota') {
+      const currentUserId = req.user.user_id || req.user.id;
+      const anggota = await Anggota.findOne({ where: { user_id: currentUserId } });
+      if (!anggota || pinjaman.anggota_id !== anggota.anggota_id) {
+        return res.status(403).json({ message: 'Anda tidak memiliki akses ke data pinjaman ini.' });
+      }
     }
 
     res.json({ pinjaman });
@@ -181,18 +359,55 @@ exports.reviewPinjaman = async (req, res) => {
   try {
     const { catatan, action } = req.body; // action: 'tolak' atau 'teruskan'
     const pinjaman = await Pinjaman.findByPk(req.params.id, {
-      include: [{ model: Anggota, as: 'anggota' }]
+      include: [{ 
+        model: Anggota, 
+        as: 'anggota',
+        include: [{ model: User, as: 'user' }]
+      }]
     });
 
     if (!pinjaman) return res.status(404).json({ message: 'Data pinjaman tidak ditemukan.' });
+
+    // Strict state guard: Bendahara only reviews if status is 'diajukan'
+    if (pinjaman.status !== 'diajukan') {
+      return res.status(400).json({ 
+        message: `Pinjaman tidak dapat ditinjau karena status saat ini adalah "${pinjaman.status.replace(/_/g, ' ')}". Hanya pinjaman berstatus "diajukan" yang dapat ditinjau oleh Bendahara.` 
+      });
+    }
+
+    const userId = req.user?.user_id || req.user?.id;
 
     if (action === 'tolak') {
       await pinjaman.update({
         status: 'ditolak_bendahara',
         catatan_bendahara: catatan,
-        rejected_by: req.user.id,
+        rejected_by: userId,
         catatan_penolakan: catatan
       });
+
+      // Send in-app notification to member
+      const memberUserId = pinjaman.anggota?.user_id || pinjaman.anggota?.user?.user_id;
+      if (memberUserId) {
+        await Notifikasi.create({
+          user_id: memberUserId,
+          judul: 'Pengajuan Pinjaman Ditolak',
+          pesan: `Pengajuan pinjaman ${pinjaman.nomor_pinjaman} ditolak oleh Bendahara. Alasan: ${catatan || '-'}`,
+          tipe: 'pinjaman',
+          link: `/pinjaman/${pinjaman.pinjaman_id}`
+        }).catch(err => console.error('Notifikasi anggota error:', err.message));
+      }
+
+      // Send email notification to member
+      const memberEmail = pinjaman.anggota?.user?.email;
+      if (memberEmail) {
+        sendNotificationEmail(
+          memberEmail,
+          'Pengajuan Pinjaman Ditolak oleh Bendahara',
+          `<p>Pengajuan pinjaman <strong>${pinjaman.nomor_pinjaman}</strong> sebesar <strong>Rp ${parseFloat(pinjaman.jumlah_pinjaman).toLocaleString('id-ID')}</strong> telah ditolak oleh Bendahara.</p>
+           <p><strong>Alasan Penolakan:</strong> ${catatan || '-'}</p>`
+        ).catch(err => console.error('Email error:', err.message));
+      }
+
       return res.json({ message: 'Pinjaman ditolak oleh Bendahara.', pinjaman });
     }
 
@@ -200,7 +415,7 @@ exports.reviewPinjaman = async (req, res) => {
     await pinjaman.update({
       status: 'ditinjau',
       catatan_bendahara: catatan,
-      reviewed_by: req.user.id,
+      reviewed_by: userId,
       tanggal_review: new Date()
     });
 
@@ -210,10 +425,10 @@ exports.reviewPinjaman = async (req, res) => {
       await Notifikasi.create({
         user_id: k.user_id,
         judul: 'Pinjaman Menunggu Persetujuan',
-        pesan: `Pinjaman ${pinjaman.nomor_pinjaman} oleh ${pinjaman.anggota.nama_lengkap} menunggu persetujuan Anda.`,
+        pesan: `Pinjaman ${pinjaman.nomor_pinjaman} oleh ${pinjaman.anggota?.nama_lengkap || 'Anggota'} menunggu persetujuan Anda.`,
         tipe: 'pinjaman',
-        link: `/pinjaman/approve/${pinjaman.pinjaman_id}`
-      });
+        link: `/pinjaman/${pinjaman.pinjaman_id}`
+      }).catch(err => console.error('Notifikasi ketua error:', err.message));
     }
 
     res.json({ message: 'Pinjaman berhasil ditinjau dan diteruskan ke Ketua.', pinjaman });
@@ -227,28 +442,42 @@ exports.reviewPinjaman = async (req, res) => {
 exports.approvePinjaman = async (req, res) => {
   try {
     const { catatan, tanda_tangan } = req.body;
+    console.log(`[APPROVE PINJAMAN] Received request for ID ${req.params.id} from user ${req.user?.user_id || req.user?.id}`);
+
     const pinjaman = await Pinjaman.findByPk(req.params.id, {
       include: [{ model: Anggota, as: 'anggota', include: [{ model: User, as: 'user' }] }]
     });
 
     if (!pinjaman) return res.status(404).json({ message: 'Data pinjaman tidak ditemukan.' });
 
+    // Strict state guard: Ketua can only approve if status is 'ditinjau' (already reviewed by Bendahara)
+    if (pinjaman.status !== 'ditinjau') {
+      return res.status(400).json({ 
+        message: `Pinjaman tidak dapat disetujui karena status saat ini adalah "${pinjaman.status.replace(/_/g, ' ')}". Hanya pinjaman berstatus "ditinjau" (telah diverifikasi Bendahara) yang dapat disetujui Ketua.` 
+      });
+    }
+
     await pinjaman.update({
       status: 'disetujui_ketua',
       catatan_ketua: catatan,
       tanda_tangan_ketua: tanda_tangan,
-      approved_by: req.user.id,
+      approved_by: req.user.user_id || req.user.id,
       tanggal_persetujuan: new Date()
     });
 
+    console.log(`[APPROVE PINJAMAN] Pinjaman ${pinjaman.pinjaman_id} status updated to disetujui_ketua`);
+
     // Notify anggota
-    await Notifikasi.create({
-      user_id: pinjaman.anggota.user.user_id,
-      judul: 'Pinjaman Disetujui',
-      pesan: `Pinjaman ${pinjaman.nomor_pinjaman} Anda telah disetujui oleh Ketua.`,
-      tipe: 'pinjaman',
-      link: `/pinjaman/${pinjaman.pinjaman_id}`
-    });
+    const memberUserId = pinjaman.anggota?.user_id || pinjaman.anggota?.user?.user_id;
+    if (memberUserId) {
+      await Notifikasi.create({
+        user_id: memberUserId,
+        judul: 'Pinjaman Disetujui',
+        pesan: `Pinjaman ${pinjaman.nomor_pinjaman} Anda telah disetujui oleh Ketua.`,
+        tipe: 'pinjaman',
+        link: `/pinjaman/${pinjaman.pinjaman_id}`
+      }).catch(err => console.error('Notifikasi anggota error:', err.message));
+    }
 
     // Notify bendahara for disbursement
     const bendaharaUsers = await User.findAll({ where: { role_id: 2 } });
@@ -258,20 +487,24 @@ exports.approvePinjaman = async (req, res) => {
         judul: 'Pinjaman Perlu Dicairkan',
         pesan: `Pinjaman ${pinjaman.nomor_pinjaman} telah disetujui dan perlu pencairan.`,
         tipe: 'pinjaman',
-        link: `/pinjaman/pencairan/${pinjaman.pinjaman_id}`
-      });
+        link: `/pinjaman/${pinjaman.pinjaman_id}`
+      }).catch(err => console.error('Notifikasi bendahara error:', err.message));
     }
 
-    await sendNotificationEmail(
-      pinjaman.anggota.user.email,
-      'Pinjaman Disetujui',
-      `<p>Pinjaman ${pinjaman.nomor_pinjaman} sebesar Rp ${parseFloat(pinjaman.jumlah_pinjaman).toLocaleString('id-ID')} telah disetujui.</p>`
-    );
+    // Send email asynchronously without blocking the response
+    const memberEmail = pinjaman.anggota?.user?.email;
+    if (memberEmail) {
+      sendNotificationEmail(
+        memberEmail,
+        'Pinjaman Disetujui',
+        `<p>Pinjaman ${pinjaman.nomor_pinjaman} sebesar Rp ${parseFloat(pinjaman.jumlah_pinjaman).toLocaleString('id-ID')} telah disetujui.</p>`
+      ).catch(err => console.error('Email error:', err.message));
+    }
 
-    res.json({ message: 'Pinjaman berhasil disetujui.', pinjaman });
+    return res.json({ message: 'Pinjaman berhasil disetujui.', pinjaman });
   } catch (error) {
     console.error('Approve pinjaman error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server.' });
+    return res.status(500).json({ message: 'Terjadi kesalahan server saat menyetujui pinjaman.' });
   }
 };
 
@@ -279,117 +512,209 @@ exports.approvePinjaman = async (req, res) => {
 exports.rejectPinjaman = async (req, res) => {
   try {
     const { catatan } = req.body;
+    console.log(`[REJECT PINJAMAN] Received request for ID ${req.params.id} from user ${req.user?.user_id || req.user?.id}`);
+
     const pinjaman = await Pinjaman.findByPk(req.params.id, {
       include: [{ model: Anggota, as: 'anggota', include: [{ model: User, as: 'user' }] }]
     });
 
     if (!pinjaman) return res.status(404).json({ message: 'Data pinjaman tidak ditemukan.' });
 
+    // Strict state guard: Ketua can only reject if status is 'ditinjau'
+    if (pinjaman.status !== 'ditinjau') {
+      return res.status(400).json({ 
+        message: `Pinjaman tidak dapat ditolak karena status saat ini adalah "${pinjaman.status.replace(/_/g, ' ')}". Hanya pinjaman berstatus "ditinjau" yang dapat diproses oleh Ketua.` 
+      });
+    }
+
     await pinjaman.update({
       status: 'ditolak_ketua',
       catatan_ketua: catatan,
-      rejected_by: req.user.id,
+      rejected_by: req.user.user_id || req.user.id,
       catatan_penolakan: catatan
     });
 
-    await Notifikasi.create({
-      user_id: pinjaman.anggota.user.user_id,
-      judul: 'Pinjaman Ditolak',
-      pesan: `Pinjaman ${pinjaman.nomor_pinjaman} ditolak. Alasan: ${catatan || '-'}`,
-      tipe: 'pinjaman',
-      link: `/pinjaman/${pinjaman.pinjaman_id}`
-    });
+    const memberUserId = pinjaman.anggota?.user_id || pinjaman.anggota?.user?.user_id;
+    if (memberUserId) {
+      await Notifikasi.create({
+        user_id: memberUserId,
+        judul: 'Pinjaman Ditolak',
+        pesan: `Pinjaman ${pinjaman.nomor_pinjaman} ditolak. Alasan: ${catatan || '-'}`,
+        tipe: 'pinjaman',
+        link: `/pinjaman/${pinjaman.pinjaman_id}`
+      }).catch(err => console.error('Notifikasi anggota error:', err.message));
+    }
 
-    await sendNotificationEmail(
-      pinjaman.anggota.user.email,
-      'Pinjaman Ditolak',
-      `<p>Pinjaman ${pinjaman.nomor_pinjaman} telah ditolak.</p><p><strong>Alasan:</strong> ${catatan || '-'}</p>`
-    );
+    const memberEmail = pinjaman.anggota?.user?.email;
+    if (memberEmail) {
+      sendNotificationEmail(
+        memberEmail,
+        'Pinjaman Ditolak',
+        `<p>Pinjaman ${pinjaman.nomor_pinjaman} telah ditolak.</p><p><strong>Alasan:</strong> ${catatan || '-'}</p>`
+      ).catch(err => console.error('Email error:', err.message));
+    }
 
-    res.json({ message: 'Pinjaman ditolak oleh Ketua.', pinjaman });
+    return res.json({ message: 'Pinjaman ditolak oleh Ketua.', pinjaman });
   } catch (error) {
     console.error('Reject pinjaman error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server.' });
+    return res.status(500).json({ message: 'Terjadi kesalahan server saat menolak pinjaman.' });
   }
 };
 
 // Cairkan pinjaman (Bendahara)
 exports.cairkanPinjaman = async (req, res) => {
+  const t = await sequelize.transaction();
   try {
     const { bank_tujuan, no_rekening_tujuan, keterangan } = req.body;
     const pinjaman = await Pinjaman.findByPk(req.params.id, {
-      include: [{ model: Anggota, as: 'anggota', include: [{ model: User, as: 'user' }] }]
+      include: [{ model: Anggota, as: 'anggota', include: [{ model: User, as: 'user' }] }],
+      transaction: t
     });
 
-    if (!pinjaman) return res.status(404).json({ message: 'Data pinjaman tidak ditemukan.' });
+    if (!pinjaman) {
+      await t.rollback();
+      return res.status(404).json({ message: 'Data pinjaman tidak ditemukan.' });
+    }
+    if (pinjaman.status === 'dicairkan') {
+      await t.rollback();
+      return res.status(400).json({ message: 'Pinjaman sudah dicairkan sebelumnya.' });
+    }
     if (pinjaman.status !== 'disetujui_ketua') {
-      return res.status(400).json({ message: 'Pinjaman belum disetujui ketua.' });
+      await t.rollback();
+      return res.status(400).json({ message: `Pinjaman belum disetujui ketua (status saat ini: ${pinjaman.status.replace(/_/g, ' ')}).` });
     }
 
-    // Create pencairan record
+    if (!req.file) {
+      await t.rollback();
+      return res.status(400).json({ message: 'Bukti transfer wajib diunggah sebelum pencairan.' });
+    }
+
+    const bukti_pencairan = `/uploads/pencairan/${req.file.filename}`;
+
+    const isPerpanjangan = pinjaman.jenis_pinjaman === 'perpanjangan';
+    const nominalPencairan = isPerpanjangan 
+      ? parseFloat(pinjaman.jumlah_ditransfer !== null && pinjaman.jumlah_ditransfer !== undefined ? pinjaman.jumlah_ditransfer : pinjaman.jumlah_pinjaman)
+      : parseFloat(pinjaman.jumlah_pinjaman);
+
+    // Create pencairan record inside transaction
     await Pencairan.create({
       pinjaman_id: pinjaman.pinjaman_id,
       tanggal_pencairan: new Date(),
-      jumlah_pencairan: pinjaman.jumlah_pinjaman,
-      bank_tujuan: bank_tujuan || pinjaman.anggota.bank,
-      no_rekening_tujuan: no_rekening_tujuan || pinjaman.anggota.no_rekening,
+      jumlah_pencairan: nominalPencairan,
+      bank_tujuan: bank_tujuan || pinjaman.anggota?.bank,
+      no_rekening_tujuan: no_rekening_tujuan || pinjaman.anggota?.no_rekening,
+      bukti_pencairan,
       status: 'dicairkan',
-      dicairkan_oleh: req.user.id,
+      dicairkan_oleh: req.user.user_id || req.user.id,
       keterangan
-    });
+    }, { transaction: t });
 
+    // Update status pinjaman to dicairkan
     await pinjaman.update({
       status: 'dicairkan'
-    });
+    }, { transaction: t });
 
-    // Get jasa pinjaman from settings
-    const jasaSetting = await SystemSettings.findOne({ where: { setting_key: 'jasa_pinjaman_persen' } });
-    const jasaPersen = jasaSetting ? parseFloat(jasaSetting.setting_value) : 1.5;
+    // If perpanjangan, close previous loan & mark remaining unpaid installments as settled
+    if (isPerpanjangan && pinjaman.pinjaman_sebelumnya_id) {
+      await Pinjaman.update(
+        { status: 'selesai' },
+        { where: { pinjaman_id: pinjaman.pinjaman_sebelumnya_id }, transaction: t }
+      );
 
-    // Generate angsuran schedule
+      const unpaidOldAngsuran = await Angsuran.findAll({
+        where: {
+          pinjaman_id: pinjaman.pinjaman_sebelumnya_id,
+          status: { [Op.ne]: 'lunas' }
+        },
+        transaction: t
+      });
+
+      for (const oldA of unpaidOldAngsuran) {
+        await oldA.update({
+          status: 'lunas',
+          jumlah_dibayar: oldA.total_angsuran,
+          tanggal_bayar: new Date(),
+          keterangan: `Pelunasan via perpanjangan pinjaman ${pinjaman.nomor_pinjaman}`
+        }, { transaction: t });
+      }
+    }
+
+    // Get jasa pinjaman from settings (guaranteed 0.8 fallback)
+    const jasaSetting = await SystemSettings.findOne({ where: { setting_key: 'jasa_pinjaman_persen' }, transaction: t });
+    const jasaPersen = jasaSetting ? parseFloat(jasaSetting.setting_value) : 0.8;
+
+    // Generate angsuran schedule based on new gross loan principal (jumlah_pinjaman)
     const jumlahPokokTotal = parseFloat(pinjaman.jumlah_pinjaman);
     const totalJasa = (jumlahPokokTotal * jasaPersen / 100) * pinjaman.tenor;
     
-    const angsuranPokok = jumlahPokokTotal / pinjaman.tenor;
-    const angsuranJasa = totalJasa / pinjaman.tenor;
-    const totalAngsuran = angsuranPokok + angsuranJasa;
+    const pokokPerBulan = Math.floor(jumlahPokokTotal / pinjaman.tenor);
+    const sisaPokokPembagian = Math.round(jumlahPokokTotal - (pokokPerBulan * pinjaman.tenor));
+    const angsuranJasa = Math.round(totalJasa / pinjaman.tenor);
+
+    const baseDate = new Date();
+    const baseYear = baseDate.getFullYear();
+    const baseMonth = baseDate.getMonth();
+    const baseDay = baseDate.getDate();
 
     for (let i = 1; i <= pinjaman.tenor; i++) {
-      const jatuhTempo = new Date();
-      jatuhTempo.setMonth(jatuhTempo.getMonth() + i);
+      const totalMonth = baseMonth + i;
+      const targetYear = baseYear + Math.floor(totalMonth / 12);
+      const targetMonth = totalMonth % 12;
+
+      // Determine max days in target month to prevent month overflow
+      const maxDaysInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+      const targetDay = Math.min(baseDay, maxDaysInTargetMonth);
+
+      const mm = String(targetMonth + 1).padStart(2, '0');
+      const dd = String(targetDay).padStart(2, '0');
+      const jatuhTempoStr = `${targetYear}-${mm}-${dd}`;
+
+      // Distribute rounding remainder onto the 1st installment so sum equals total principal precisely
+      const currentPokok = (i === 1) ? (pokokPerBulan + sisaPokokPembagian) : pokokPerBulan;
+      const totalAngsuranBulanIni = currentPokok + angsuranJasa;
 
       await Angsuran.create({
         pinjaman_id: pinjaman.pinjaman_id,
         anggota_id: pinjaman.anggota_id,
         angsuran_ke: i,
-        jumlah_pokok: Math.round(angsuranPokok),
-        jumlah_jasa: Math.round(angsuranJasa),
-        total_angsuran: Math.round(totalAngsuran),
-        jatuh_tempo: jatuhTempo,
+        jumlah_pokok: currentPokok,
+        jumlah_jasa: angsuranJasa,
+        total_angsuran: totalAngsuranBulanIni,
+        jatuh_tempo: jatuhTempoStr,
         status: 'belum_bayar'
-      });
+      }, { transaction: t });
     }
 
-    // Notify anggota
-    await Notifikasi.create({
-      user_id: pinjaman.anggota.user.user_id,
-      judul: 'Pinjaman Dicairkan',
-      pesan: `Pinjaman ${pinjaman.nomor_pinjaman} telah dicairkan sebesar Rp ${jumlahPokokTotal.toLocaleString('id-ID')}.`,
-      tipe: 'pinjaman',
-      link: `/pinjaman/${pinjaman.pinjaman_id}`
-    });
+    await t.commit();
 
-    await sendNotificationEmail(
-      pinjaman.anggota.user.email,
-      'Pinjaman Dicairkan',
-      `<p>Pinjaman ${pinjaman.nomor_pinjaman} telah dicairkan sebesar Rp ${jumlahPokokTotal.toLocaleString('id-ID')}.</p>
-       <p>Angsuran per bulan: Rp ${Math.round(totalAngsuran).toLocaleString('id-ID')} selama ${pinjaman.tenor} bulan.</p>`
-    );
+    // Notify anggota (outside transaction)
+    const memberUserId = pinjaman.anggota?.user_id || pinjaman.anggota?.user?.user_id;
+    if (memberUserId) {
+      const nominalNotif = isPerpanjangan ? nominalPencairan : jumlahPokokTotal;
+      await Notifikasi.create({
+        user_id: memberUserId,
+        judul: 'Pinjaman Dicairkan',
+        pesan: `Pinjaman ${pinjaman.nomor_pinjaman} telah dicairkan sebesar Rp ${nominalNotif.toLocaleString('id-ID')}.`,
+        tipe: 'pinjaman',
+        link: `/pinjaman/${pinjaman.pinjaman_id}`
+      }).catch(err => console.error('Notifikasi anggota error:', err.message));
+    }
 
-    res.json({ message: 'Pinjaman berhasil dicairkan.', pinjaman });
+    const memberEmail = pinjaman.anggota?.user?.email;
+    if (memberEmail) {
+      sendNotificationEmail(
+        memberEmail,
+        'Pinjaman Dicairkan',
+        `<p>Pinjaman ${pinjaman.nomor_pinjaman} telah dicairkan sebesar Rp ${(isPerpanjangan ? nominalPencairan : jumlahPokokTotal).toLocaleString('id-ID')}.</p>
+         <p>Angsuran per bulan: Rp ${(pokokPerBulan + angsuranJasa).toLocaleString('id-ID')} selama ${pinjaman.tenor} bulan.</p>`
+      ).catch(err => console.error('Email error:', err.message));
+    }
+
+    return res.json({ message: 'Pinjaman berhasil dicairkan.', pinjaman });
   } catch (error) {
+    await t.rollback();
     console.error('Cairkan pinjaman error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server.' });
+    return res.status(500).json({ message: 'Terjadi kesalahan server saat mencairkan pinjaman.' });
   }
 };
 
@@ -408,6 +733,26 @@ exports.getPinjamanMenunggu = async (req, res) => {
     res.json({ pinjaman });
   } catch (error) {
     console.error('Get pinjaman menunggu error:', error);
+    res.status(500).json({ message: 'Terjadi kesalahan server.' });
+  }
+};
+
+// Get riwayat approval pinjaman (Ketua)
+exports.getRiwayatApproval = async (req, res) => {
+  try {
+    const ketuaUserId = req.user.user_id || req.user.id;
+    const pinjaman = await Pinjaman.findAll({
+      where: { approved_by: ketuaUserId },
+      include: [{
+        model: Anggota, as: 'anggota',
+        attributes: ['nama_lengkap', 'no_anggota', 'nip_nik'],
+        include: [{ model: User, as: 'user', attributes: ['email'] }]
+      }],
+      order: [['tanggal_persetujuan', 'DESC']]
+    });
+    res.json({ pinjaman });
+  } catch (error) {
+    console.error('Get riwayat approval error:', error);
     res.status(500).json({ message: 'Terjadi kesalahan server.' });
   }
 };

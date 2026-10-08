@@ -3,7 +3,7 @@ const sequelize = require('../config/database');
 
 const PengunduranDiri = sequelize.define('PengunduranDiri', {
   pengunduran_diri_id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-  anggota_id: { type: DataTypes.INTEGER, allowNull: false, unique: true },
+  anggota_id: { type: DataTypes.INTEGER, allowNull: false },
   alasan: { type: DataTypes.TEXT, allowNull: false },
   status: { type: DataTypes.ENUM('diajukan', 'ditinjau', 'disetujui', 'ditolak'), defaultValue: 'diajukan' },
   tanggal_pengajuan: { type: DataTypes.DATE },

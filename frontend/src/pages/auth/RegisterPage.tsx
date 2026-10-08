@@ -5,13 +5,15 @@ import { useAuth } from '../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import { HiOutlineMail, HiOutlineLockClosed, HiOutlineIdentification, HiOutlineEye, HiOutlineEyeOff, HiOutlineDownload, HiOutlineUser } from 'react-icons/hi';
 import FormulirPrintable from '../../components/FormulirPrintable';
+import api from '../../api/axios';
 
 const RegisterPage = () => {
   const [form, setForm] = useState({ 
     email: '', password: '', confirmPassword: '',
-    nama_lengkap: '', nip_nik: '', tempat_lahir: '', tanggal_lahir: '', 
-    pangkat_golongan: '', alamat: '', no_telepon: '', unit_kerja: ''
+    nama_lengkap: '', jenis_kelamin: '', nip_nik: '', tempat_lahir: '', tanggal_lahir: '', 
+    pangkat_golongan: '', alamat: '', no_telepon: '', unit_kerja: '', status_kepegawaian: ''
   });
+  const [files, setFiles] = useState<{ dokumen_ktp?: File, dokumen_sk_kerja?: File, dokumen_pendukung?: File }>({});
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [signatureData, setSignatureData] = useState<string | null>(null);
@@ -22,10 +24,16 @@ const RegisterPage = () => {
   const navigate = useNavigate();
 
   const isFormValid = () => {
-    return form.nama_lengkap && form.nip_nik && form.tempat_lahir && form.tanggal_lahir && form.pangkat_golongan && form.alamat && form.no_telepon && form.unit_kerja && signatureData;
+    return form.nama_lengkap && form.jenis_kelamin && form.nip_nik && form.tempat_lahir && form.tanggal_lahir && form.pangkat_golongan && form.alamat && form.no_telepon && form.unit_kerja && signatureData;
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [e.target.name]: e.target.value });
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      setFiles({ ...files, [e.target.name]: e.target.files[0] });
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -34,8 +42,16 @@ const RegisterPage = () => {
       toast.error('Password tidak cocok');
       return;
     }
-    if (form.password.length < 6) {
-      toast.error('Password minimal 6 karakter');
+    if (form.password.length < 8) {
+      toast.error('Password minimal 8 karakter');
+      return;
+    }
+    if (!form.status_kepegawaian) {
+      toast.error('Mohon pilih status kepegawaian');
+      return;
+    }
+    if (!form.jenis_kelamin) {
+      toast.error('Mohon pilih jenis kelamin');
       return;
     }
 
@@ -45,16 +61,22 @@ const RegisterPage = () => {
         toast.error('Mohon isi tanda tangan Anda terlebih dahulu');
         return;
       }
-      finalSignatureData = sigCanvas.current.getTrimmedCanvas().toDataURL('image/png');
+      finalSignatureData = sigCanvas.current.getCanvas().toDataURL('image/png');
     } else if (signatureMode === 'upload' && !signatureData) {
       toast.error('Mohon unggah gambar tanda tangan Anda');
       return;
     }
 
+    if (!files.dokumen_ktp) {
+      toast.error('Mohon unggah KTP Anda');
+      return;
+    }
+
     setLoading(true);
     try {
-      await register(form.email, form.password, {
+      const res = await register(form.email, form.password, {
         nama_lengkap: form.nama_lengkap,
+        jenis_kelamin: form.jenis_kelamin,
         nip_nik: form.nip_nik,
         tempat_lahir: form.tempat_lahir,
         tanggal_lahir: form.tanggal_lahir,
@@ -62,10 +84,31 @@ const RegisterPage = () => {
         alamat: form.alamat,
         no_telepon: form.no_telepon,
         unit_kerja: form.unit_kerja,
+        status_kepegawaian: form.status_kepegawaian,
         tanda_tangan: finalSignatureData
       });
-      setSignatureData(finalSignatureData); // Update state so modal can print it
-      setShowSuccessModal(true);
+
+      // Upload Documents
+      const fd = new FormData();
+      if (files.dokumen_ktp) fd.append('dokumen_ktp', files.dokumen_ktp);
+      if (files.dokumen_sk_kerja) fd.append('dokumen_sk_kerja', files.dokumen_sk_kerja);
+      if (files.dokumen_pendukung) fd.append('dokumen_pendukung', files.dokumen_pendukung);
+      if (finalSignatureData) fd.append('tanda_tangan', finalSignatureData);
+
+      try {
+        await api.post('/pendaftaran/dokumen', fd, { 
+          headers: { 
+            'Content-Type': 'multipart/form-data',
+            'Authorization': `Bearer ${res.token}`
+          } 
+        });
+        setSignatureData(finalSignatureData); // Update state so modal can print it
+        setShowSuccessModal(true);
+      } catch (docErr: any) {
+        toast.error(docErr.response?.data?.message || 'Pendaftaran form berhasil, tetapi gagal mengunggah dokumen. Anda dapat mengunggahnya nanti saat login.');
+        setSignatureData(finalSignatureData);
+        setShowSuccessModal(true);
+      }
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Registrasi gagal');
     } finally {
@@ -118,7 +161,7 @@ const RegisterPage = () => {
               <label className="form-label">Password *</label>
               <div style={{ position: 'relative' }}>
                 <HiOutlineLockClosed style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', fontSize: '18px' }} />
-                <input type={showPassword ? 'text' : 'password'} name="password" className="form-input" style={{ paddingLeft: '42px', paddingRight: '42px' }} placeholder="Minimal 6 karakter" value={form.password} onChange={handleChange} required />
+                <input type={showPassword ? 'text' : 'password'} name="password" className="form-input" style={{ paddingLeft: '42px', paddingRight: '42px' }} placeholder="Minimal 8 karakter" value={form.password} onChange={handleChange} required />
                 <button type="button" onClick={() => setShowPassword(!showPassword)} style={{ position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '18px' }}>
                   {showPassword ? <HiOutlineEyeOff /> : <HiOutlineEye />}
                 </button>
@@ -145,6 +188,15 @@ const RegisterPage = () => {
                 <HiOutlineUser style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', fontSize: '18px' }} />
                 <input type="text" name="nama_lengkap" className="form-input" style={{ paddingLeft: '42px' }} placeholder="Nama Lengkap dengan Gelar" value={form.nama_lengkap} onChange={handleChange} required />
               </div>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Jenis Kelamin *</label>
+              <select name="jenis_kelamin" className="form-input" value={form.jenis_kelamin} onChange={handleChange} required>
+                <option value="" disabled>Pilih jenis kelamin</option>
+                <option value="L">Laki-laki</option>
+                <option value="P">Perempuan</option>
+              </select>
             </div>
 
             <div className="form-group">
@@ -185,7 +237,16 @@ const RegisterPage = () => {
               <hr style={{ borderColor: 'var(--border-color)', marginBottom: 16 }} />
             </div>
 
-            <div className="form-group" style={{ gridColumn: 'span 2' }}>
+            <div className="form-group">
+              <label className="form-label">Status Kepegawaian *</label>
+              <select name="status_kepegawaian" className="form-input" value={form.status_kepegawaian} onChange={handleChange} required>
+                <option value="" disabled>Pilih status kepegawaian</option>
+                <option value="pns">PNS</option>
+                <option value="non_pns">Non-PNS</option>
+              </select>
+            </div>
+
+            <div className="form-group">
               <label className="form-label">Unit Kerja *</label>
               <input type="text" name="unit_kerja" className="form-input" placeholder="Fakultas / Departemen" value={form.unit_kerja} onChange={handleChange} required />
             </div>
@@ -208,7 +269,7 @@ const RegisterPage = () => {
                       ref={sigCanvas} 
                       penColor="black" 
                       canvasProps={{ width: 600, height: 200, className: 'sigCanvas', style: { width: '100%', maxWidth: '600px', cursor: 'crosshair' } }} 
-                      onEnd={() => setSignatureData(sigCanvas.current?.getTrimmedCanvas().toDataURL('image/png') || null)}
+                      onEnd={() => setSignatureData(sigCanvas.current?.getCanvas().toDataURL('image/png') || null)}
                     />
                   </div>
                   <button type="button" onClick={() => { sigCanvas.current?.clear(); setSignatureData(null); }} className="btn btn-outline" style={{ marginTop: 8, padding: '6px 16px', fontSize: 13 }}>
@@ -236,6 +297,25 @@ const RegisterPage = () => {
                 </>
               )}
             </div>
+
+            <div className="form-group" style={{ gridColumn: 'span 2', marginTop: 16 }}>
+              <h4 style={{ margin: '0 0 8px', fontSize: 16 }}>E. Upload Dokumen</h4>
+              <hr style={{ borderColor: 'var(--border-color)', marginBottom: 16 }} />
+              <div className="grid grid-2">
+                <div className="form-group">
+                  <label className="form-label">KTP *</label>
+                  <input type="file" name="dokumen_ktp" className="form-input form-file" onChange={handleFileChange} accept=".jpg,.jpeg,.png,.pdf" required />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">SK Kerja</label>
+                  <input type="file" name="dokumen_sk_kerja" className="form-input form-file" onChange={handleFileChange} accept=".jpg,.jpeg,.png,.pdf" />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Dokumen Pendukung</label>
+                  <input type="file" name="dokumen_pendukung" className="form-input form-file" onChange={handleFileChange} accept=".jpg,.jpeg,.png,.pdf" />
+                </div>
+              </div>
+            </div>
           </div>
 
           <button type="submit" className="btn btn-primary btn-block btn-lg mt-24" disabled={loading} style={{ marginTop: 24 }}>
@@ -260,14 +340,14 @@ const RegisterPage = () => {
             <div style={{ fontSize: 56, marginBottom: 16 }}>🎉</div>
             <h2 style={{ color: 'var(--text-primary)', marginBottom: 8 }}>Pendaftaran Berhasil!</h2>
             <p style={{ color: 'var(--text-secondary)', marginBottom: 24, fontSize: 14 }}>
-              Data Anda telah tersimpan. Silakan <strong>Cetak / Download Formulir</strong> ini sebagai bukti fisik pendaftaran sebelum melanjutkan ke Dashboard.
+              Data Anda telah tersimpan. Silakan <strong>Cetak / Download Formulir</strong> ini sebagai bukti fisik pendaftaran sebelum melanjutkan proses verifikasi email.
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <button type="button" onClick={handlePrint} className="btn btn-secondary btn-lg" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
                 <HiOutlineDownload style={{ fontSize: 20 }} /> Cetak / Download Formulir
               </button>
-              <button type="button" onClick={() => navigate('/dashboard')} className="btn btn-primary btn-lg">
-                Lanjut ke Dashboard
+              <button type="button" onClick={() => { setShowSuccessModal(false); navigate('/pendaftaran/status'); }} className="btn btn-primary btn-lg">
+                Lanjut ke Pembayaran Simpanan Pokok
               </button>
             </div>
           </div>

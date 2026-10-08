@@ -16,6 +16,7 @@ router.put('/:id/cairkan', authenticate, authorize('bendahara'), upload.single('
 
 // Ketua routes
 router.get('/menunggu', authenticate, authorize('ketua'), pinjamanController.getPinjamanMenunggu);
+router.get('/riwayat-approval', authenticate, authorize('ketua'), pinjamanController.getRiwayatApproval);
 router.put('/:id/approve', authenticate, authorize('ketua'), pinjamanController.approvePinjaman);
 router.put('/:id/reject', authenticate, authorize('ketua'), pinjamanController.rejectPinjaman);
 

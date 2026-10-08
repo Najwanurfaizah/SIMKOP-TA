@@ -16,7 +16,7 @@ const authenticate = async (req, res, next) => {
       include: [{ association: 'userRole' }]
     });
 
-    if (!user || !user.is_active) {
+    if (!user) {
       return res.status(401).json({ message: 'Akses ditolak. Akun tidak valid.' });
     }
 

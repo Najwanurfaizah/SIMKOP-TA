@@ -8,10 +8,16 @@ const upload = require('../middleware/upload');
 router.post('/ajukan', authenticate, authorize('anggota'), pengunduranDiriController.ajukan);
 router.get('/status', authenticate, authorize('anggota'), pengunduranDiriController.getStatus);
 
-// Bendahara routes
-router.get('/daftar', authenticate, authorize('bendahara'), pengunduranDiriController.getDaftar);
+// Bendahara list route (must be before /:id)
+router.get('/daftar', authenticate, authorize('bendahara', 'ketua'), pengunduranDiriController.getDaftar);
+
+// Shared / Detail route
+router.get('/:id', authenticate, pengunduranDiriController.getDetail);
+
+// Bendahara action routes
 router.put('/:id/approve', authenticate, authorize('bendahara'), pengunduranDiriController.approve);
 router.put('/:id/reject', authenticate, authorize('bendahara'), pengunduranDiriController.reject);
 router.put('/:id/transfer', authenticate, authorize('bendahara'), upload.single('bukti_transfer'), pengunduranDiriController.uploadBuktiTransfer);
 
 module.exports = router;
+

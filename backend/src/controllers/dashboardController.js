@@ -121,28 +121,43 @@ exports.getDashboard = async (req, res) => {
     }
 
     if (role === 'ketua') {
+      const ketuaUserId = req.user.user_id || req.user.id;
+
       const pinjamanMenungguApproval = await Pinjaman.findAll({
         where: { status: 'ditinjau' },
         include: [{ 
           model: Anggota, as: 'anggota',
-          attributes: ['nama_lengkap', 'no_anggota'] 
+          attributes: ['nama_lengkap', 'no_anggota', 'nip_nik'] 
         }],
         order: [['tanggal_pengajuan', 'ASC']]
       });
 
       const totalDisetujuiBulanIni = await Pinjaman.count({
         where: {
-          status: { [Op.in]: ['disetujui_ketua', 'dicairkan'] },
+          approved_by: ketuaUserId,
+          status: { [Op.in]: ['disetujui_ketua', 'dicairkan', 'selesai'] },
           tanggal_persetujuan: {
             [Op.gte]: new Date(new Date().getFullYear(), new Date().getMonth(), 1)
           }
         }
       });
 
+      const riwayatApproval = await Pinjaman.findAll({
+        where: {
+          approved_by: ketuaUserId
+        },
+        include: [{ 
+          model: Anggota, as: 'anggota',
+          attributes: ['nama_lengkap', 'no_anggota', 'nip_nik'] 
+        }],
+        order: [['tanggal_persetujuan', 'DESC']]
+      });
+
       return res.json({
         role,
         data: {
           pinjamanMenungguApproval,
+          riwayatApproval,
           totalMenunggu: pinjamanMenungguApproval.length,
           totalDisetujuiBulanIni
         }

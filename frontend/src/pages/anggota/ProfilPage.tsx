@@ -12,6 +12,7 @@ import FormulirPrintable from '../../components/FormulirPrintable';
 export interface ProfilAnggota {
   id?: number | string;
   nama_lengkap?: string;
+  jenis_kelamin?: 'L' | 'P';
   nip_nik?: string;
   no_anggota?: string | null;
   tempat_lahir?: string;
@@ -20,6 +21,9 @@ export interface ProfilAnggota {
   pangkat_golongan?: string;
   alamat?: string;
   no_telepon?: string;
+  no_hp?: string;
+  tanggal_bergabung?: string | Date | null;
+  tanggal_daftar?: string | Date | null;
   status_keanggotaan?: string;
   foto?: string | null;
   tanda_tangan?: string | null;
@@ -38,11 +42,12 @@ const ProfilPage = () => {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [nominalSimpananPokok, setNominalSimpananPokok] = useState(500000);
+  const [nominalSimpananPokok, setNominalSimpananPokok] = useState(100000);
 
   // Profile fields state
   const [form, setForm] = useState({
     nama_lengkap: '',
+    jenis_kelamin: '',
     tempat_lahir: '',
     tanggal_lahir: '',
     unit_kerja: '',
@@ -69,12 +74,13 @@ const ProfilPage = () => {
       setAnggota(resProfil.data.anggota);
       setForm({
         nama_lengkap: resProfil.data.anggota.nama_lengkap || '',
+        jenis_kelamin: resProfil.data.anggota.jenis_kelamin || '',
         tempat_lahir: resProfil.data.anggota.tempat_lahir || '',
         tanggal_lahir: resProfil.data.anggota.tanggal_lahir || '',
         unit_kerja: resProfil.data.anggota.unit_kerja || '',
         pangkat_golongan: resProfil.data.anggota.pangkat_golongan || '',
         alamat: resProfil.data.anggota.alamat || '',
-        no_telepon: resProfil.data.anggota.no_telepon || '',
+        no_telepon: resProfil.data.anggota.no_hp || resProfil.data.anggota.no_telepon || '',
         password: '',
         confirm_password: ''
       });
@@ -282,6 +288,21 @@ const ProfilPage = () => {
                   disabled={!editing} 
                   required 
                 />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Jenis Kelamin</label>
+                <select 
+                  name="jenis_kelamin" 
+                  className="form-input" 
+                  value={form.jenis_kelamin} 
+                  onChange={handleInputChange as any} 
+                  disabled={!editing} 
+                  required
+                >
+                  <option value="" disabled>Pilih jenis kelamin</option>
+                  <option value="L">Laki-laki</option>
+                  <option value="P">Perempuan</option>
+                </select>
               </div>
               <div className="form-group">
                 <label className="form-label">NIP / NIK</label>

@@ -9,10 +9,22 @@ class AnggotaRepository {
     });
   }
 
+  async findByNoAnggota(noAnggota, transaction = null) {
+    return await Anggota.findOne({
+      where: { no_anggota: noAnggota },
+      transaction
+    });
+  }
+
   async findByUserId(userId, transaction = null) {
     return await Anggota.findOne({
       where: { user_id: userId },
-      include: [{ association: 'pendaftaran' }],
+      include: [
+        { 
+          association: 'pendaftaran', 
+          include: [{ association: 'dokumen' }] 
+        }
+      ],
       transaction
     });
   }

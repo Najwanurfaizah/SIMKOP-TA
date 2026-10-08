@@ -1,0 +1,456 @@
+/* Styles for Surat Permohonan Pengunduran Diri & Member Status View */
+
+.pengunduran-container {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+/* Document Paper Sheet */
+.surat-permohonan-paper {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.07), 0 1px 4px rgba(0, 0, 0, 0.04);
+  padding: 40px 48px;
+  margin-bottom: 32px;
+  box-sizing: border-box;
+  font-family: "Times New Roman", Times, serif;
+  color: #111827;
+}
+
+@media (max-width: 768px) {
+  .surat-permohonan-paper {
+    padding: 24px 16px;
+  }
+}
+
+/* KOP Surat */
+.kop-surat-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 4px;
+}
+
+.kop-logo {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+}
+
+.kop-text-container {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.kop-title-1 {
+  font-size: 15px;
+  font-weight: bold;
+  letter-spacing: 0.5px;
+  line-height: 1.25;
+}
+
+.kop-title-2 {
+  font-size: 15px;
+  font-weight: bold;
+  letter-spacing: 0.5px;
+  line-height: 1.25;
+}
+
+.kop-subtitle {
+  font-size: 11px;
+  margin-top: 3px;
+  line-height: 1.3;
+}
+
+.kop-address {
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+/* Double Divider */
+.kop-divider-thick {
+  border-top: 3px solid #000000;
+  margin-top: 6px;
+  margin-bottom: 1.5px;
+}
+
+.kop-divider-thin {
+  border-top: 1px solid #000000;
+  margin-bottom: 18px;
+}
+
+/* Surat Title */
+.surat-title-block {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.surat-title {
+  font-size: 16px;
+  font-weight: bold;
+  letter-spacing: 0.5px;
+  text-decoration: underline;
+  margin-bottom: 2px;
+}
+
+.surat-subtitle {
+  font-size: 13.5px;
+  font-weight: bold;
+  letter-spacing: 0.5px;
+}
+
+/* Form Sections */
+.surat-section-title {
+  font-size: 13.5px;
+  margin-bottom: 8px;
+}
+
+.surat-info-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 16px;
+}
+
+.surat-info-table td {
+  padding: 3px 0;
+  vertical-align: top;
+  font-size: 13.5px;
+}
+
+.surat-label-col {
+  width: 28%;
+  color: #1f2937;
+}
+
+.surat-colon-col {
+  width: 3%;
+  text-align: center;
+}
+
+.surat-value-col {
+  width: 69%;
+  font-weight: 500;
+}
+
+/* Embedded Inputs */
+.surat-textarea-input {
+  width: 100%;
+  font-family: inherit;
+  font-size: 13.5px;
+  padding: 10px 12px;
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+  background-color: #f8fafc;
+  color: #0f172a;
+  min-height: 90px;
+  resize: vertical;
+  line-height: 1.5;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
+
+.surat-textarea-input:focus {
+  outline: none;
+  border-color: #059669;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15);
+}
+
+.surat-field-input {
+  width: 100%;
+  font-family: inherit;
+  font-size: 13.5px;
+  padding: 7px 10px;
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+  background-color: #f8fafc;
+  color: #0f172a;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
+
+.surat-field-input:focus {
+  outline: none;
+  border-color: #059669;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15);
+}
+
+/* Obligation Box */
+.kewajiban-box {
+  padding: 14px 16px;
+  border-radius: 8px;
+  margin: 12px 0 16px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.kewajiban-box-clean {
+  background-color: #f0fdf4;
+  border: 1px solid #86efac;
+  color: #166534;
+}
+
+.kewajiban-box-warning {
+  background-color: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+}
+
+/* Refund Card */
+.refund-summary-card {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 14px 18px;
+  margin: 12px 0 16px;
+}
+
+.refund-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.refund-table td {
+  padding: 4px 0;
+}
+
+/* Signature Section */
+.surat-signature-container {
+  width: 100%;
+  margin-top: 20px;
+  margin-bottom: 24px;
+}
+
+.sigCanvas-border {
+  border: 1px dashed #64748b;
+  border-radius: 6px;
+  background-color: #ffffff;
+  display: inline-block;
+  cursor: crosshair;
+}
+
+/* Stepper Component */
+.stepper-container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  position: relative;
+  margin: 24px 0 32px;
+}
+
+.stepper-container::before {
+  content: '';
+  position: absolute;
+  top: 20px;
+  left: 30px;
+  right: 30px;
+  height: 2px;
+  background-color: #e2e8f0;
+  z-index: 1;
+}
+
+.stepper-step {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  flex: 1;
+}
+
+.stepper-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 14px;
+  background-color: #f1f5f9;
+  color: #64748b;
+  border: 2px solid #cbd5e1;
+  transition: all 0.3s ease;
+}
+
+.stepper-step.active .stepper-circle {
+  background-color: #059669;
+  color: #ffffff;
+  border-color: #059669;
+  box-shadow: 0 0 0 4px rgba(5, 150, 105, 0.2);
+}
+
+.stepper-step.completed .stepper-circle {
+  background-color: #059669;
+  color: #ffffff;
+  border-color: #059669;
+}
+
+.stepper-label {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.stepper-step.active .stepper-label {
+  color: #064e3b;
+  font-weight: 600;
+}
+
+.stepper-step.completed .stepper-label {
+  color: #059669;
+}
+
+/* Admin & Detail Modal Styles */
+.pengunduran-modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(3px);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.pengunduran-modal-card {
+  background: #ffffff;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 540px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.08);
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+  animation: modalFadeIn 0.2s ease-out;
+}
+
+.pengunduran-detail-modal-card {
+  background: #ffffff;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 960px;
+  max-height: 90vh;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.08);
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: modalFadeIn 0.2s ease-out;
+}
+
+@keyframes modalFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.pengunduran-modal-header {
+  padding: 18px 24px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #f8fafc;
+}
+
+.pengunduran-modal-body {
+  padding: 24px;
+  overflow-y: auto;
+  max-height: calc(90vh - 140px);
+}
+
+.pengunduran-modal-footer {
+  padding: 16px 24px;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  background-color: #f8fafc;
+}
+
+/* Filter Tab Pills */
+.filter-tab-pill {
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.filter-tab-pill:hover {
+  border-color: #059669;
+  color: #059669;
+}
+
+.filter-tab-pill.active {
+  background-color: #059669;
+  color: #ffffff;
+  border-color: #059669;
+}
+
+/* Print Only Styles */
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  .screen-only,
+  .sidebar,
+  .topbar,
+  .page-header,
+  .btn,
+  .no-print,
+  .pengunduran-modal-header,
+  .pengunduran-modal-footer {
+    display: none !important;
+  }
+  .pengunduran-modal-backdrop {
+    position: static !important;
+    background: none !important;
+    padding: 0 !important;
+  }
+  .pengunduran-detail-modal-card {
+    border: none !important;
+    box-shadow: none !important;
+    max-height: none !important;
+    max-width: 100% !important;
+  }
+  .pengunduran-modal-body {
+    padding: 0 !important;
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  .surat-permohonan-paper {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+  .surat-textarea-input,
+  .surat-field-input {
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+}
+

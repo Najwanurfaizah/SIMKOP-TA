@@ -6,7 +6,7 @@ const Transaksi = sequelize.define('Transaksi', {
   user_id: { type: DataTypes.INTEGER, allowNull: false },
   simpanan_id: { type: DataTypes.INTEGER },
   angsuran_id: { type: DataTypes.INTEGER },
-  tipe: { type: DataTypes.ENUM('simpanan_pokok', 'simpanan_wajib', 'simpanan_sukarela', 'angsuran'), allowNull: false },
+  tipe: { type: DataTypes.ENUM('simpanan_pokok', 'simpanan_wajib', 'angsuran'), allowNull: false },
   jumlah: { type: DataTypes.DECIMAL(15, 2), allowNull: false },
   midtrans_order_id: { type: DataTypes.STRING(100), allowNull: false, unique: true },
   midtrans_transaction_id: { type: DataTypes.STRING(100) },

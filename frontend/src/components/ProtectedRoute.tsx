@@ -1,5 +1,5 @@
 import React, { ReactNode } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import type { Role } from '../types/auth';
 
@@ -10,6 +10,7 @@ interface ProtectedRouteProps {
 
 const ProtectedRoute = ({ children, roles }: ProtectedRouteProps) => {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -26,6 +27,10 @@ const ProtectedRoute = ({ children, roles }: ProtectedRouteProps) => {
 
   if (roles && (!user.role || !roles.includes(user.role as Role))) {
     return <Navigate to="/dashboard" replace />;
+  }
+
+  if (user.is_active === false && location.pathname !== '/pendaftaran/status') {
+    return <Navigate to="/pendaftaran/status" replace />;
   }
 
   return <>{children}</>;

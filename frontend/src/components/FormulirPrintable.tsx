@@ -8,7 +8,11 @@ export interface FormulirData {
   pangkat_golongan?: string | null;
   alamat?: string | null;
   no_telepon?: string | null;
+  no_hp?: string | null;
   unit_kerja?: string | null;
+  no_anggota?: string | null;
+  tanggal_bergabung?: string | Date | null;
+  tanggal_daftar?: string | Date | null;
 }
 
 export interface FormulirPrintableProps {
@@ -17,15 +21,32 @@ export interface FormulirPrintableProps {
 }
 
 const FormulirPrintable: React.FC<FormulirPrintableProps> = ({ form, signatureData }) => {
-  const formatDate = (dateString?: string | null): string => {
+  const formatDate = (dateString?: string | Date | null): string => {
     if (!dateString) return '';
-    const date = new Date(dateString);
     const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-    return `${date.getDate() < 10 ? '0' + date.getDate() : date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
+
+    if (typeof dateString === 'string' && /^\d{4}-\d{2}-\d{2}/.test(dateString)) {
+      const parts = dateString.substring(0, 10).split('-');
+      const year = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      if (!isNaN(year) && !isNaN(month) && !isNaN(day) && month >= 0 && month <= 11) {
+        return `${day} ${months[month]} ${year}`;
+      }
+    }
+
+    const date = new Date(dateString);
+    if (isNaN(date.getTime())) return '';
+    return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
   };
 
   const today = new Date();
   const todayFormatted = `${today.getDate()} ${['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'][today.getMonth()]} ${today.getFullYear()}`;
+
+  // Tanggal mulai keanggotaan menggunakan tanggal_bergabung (bukan tanggal_daftar)
+  const tanggalMulai = form?.tanggal_bergabung 
+    ? formatDate(form.tanggal_bergabung) 
+    : todayFormatted;
 
   const font = '"Times New Roman", Times, serif';
   const tdStyle = { padding: '2px 0', verticalAlign: 'top' as const };
@@ -95,7 +116,7 @@ const FormulirPrintable: React.FC<FormulirPrintableProps> = ({ form, signatureDa
             <tr>
               <td style={tdStyle}>No. Telp. / HP</td>
               <td style={tdStyle}>:</td>
-              <td style={tdStyle}>{form?.no_telepon || '.......................................................................'}</td>
+              <td style={tdStyle}>{form?.no_hp || form?.no_telepon || '.......................................................................'}</td>
             </tr>
             <tr>
               <td style={tdStyle}>Unit Kerja</td>
@@ -112,12 +133,12 @@ const FormulirPrintable: React.FC<FormulirPrintableProps> = ({ form, signatureDa
             <tr>
               <td style={{ ...tdStyle, width: '22%' }}>Tanggal</td>
               <td style={{ ...tdStyle, width: '3%' }}>:</td>
-              <td style={tdStyle}>{todayFormatted}</td>
+              <td style={tdStyle}>{tanggalMulai}</td>
             </tr>
             <tr>
               <td style={tdStyle}>Nomor Anggota</td>
               <td style={tdStyle}>:</td>
-              <td style={tdStyle}>........................ (diisi KPN F. Teknik)</td>
+              <td style={tdStyle}>{form?.no_anggota || '........................ (diisi KPN F. Teknik)'}</td>
             </tr>
             <tr>
               <td style={tdStyle}>Simpanan Pokok</td>

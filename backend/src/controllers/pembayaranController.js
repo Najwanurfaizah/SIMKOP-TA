@@ -47,7 +47,7 @@ const processPaymentStatus = async (notification) => {
 
   // If payment successful, update related records
   if (status === 'settlement') {
-    if (transaksi.tipe === 'simpanan_pokok' || transaksi.tipe === 'simpanan_wajib' || transaksi.tipe === 'simpanan_sukarela') {
+    if (transaksi.tipe === 'simpanan_pokok' || transaksi.tipe === 'simpanan_wajib') {
       const simpanan = await Simpanan.findByPk(transaksi.simpanan_id);
       if (simpanan && simpanan.status !== 'lunas') { // Only process if not already processed
         await simpanan.update({
@@ -62,14 +62,11 @@ const processPaymentStatus = async (notification) => {
           if (pendaftaran && pendaftaran.status_pendaftaran === 'menunggu_pembayaran') {
             await pendaftaran.update({ status_pendaftaran: 'menunggu_verifikasi' });
           }
-
-          // Also set anggota to aktif automatically for simpanan pokok if it's the expected flow
-          // (In some flows, bendahara verifies first. Assuming we wait for bendahara's approval in pendaftaran)
         }
 
         // Send notification
         const user = await User.findByPk(transaksi.user_id);
-        const jenis = transaksi.tipe === 'simpanan_pokok' ? 'Simpanan Pokok' : (transaksi.tipe === 'simpanan_wajib' ? 'Simpanan Wajib' : 'Simpanan Sukarela');
+        const jenis = transaksi.tipe === 'simpanan_pokok' ? 'Simpanan Pokok' : 'Simpanan Wajib';
 
         await Notifikasi.create({
           user_id: transaksi.user_id,

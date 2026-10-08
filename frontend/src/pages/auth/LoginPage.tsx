@@ -36,14 +36,14 @@ const LoginPage = () => {
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label className="form-label">NIP / NIK</label>
+            <label className="form-label">NIP / NIK / Email</label>
             <div style={{ position: 'relative' }}>
               <HiOutlineIdentification style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', fontSize: '18px' }} />
               <input
                 type="text"
                 className="form-input"
                 style={{ paddingLeft: '42px' }}
-                placeholder="Masukkan NIP atau NIK Anda"
+                placeholder="Masukkan NIP, NIK, atau Email"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 required

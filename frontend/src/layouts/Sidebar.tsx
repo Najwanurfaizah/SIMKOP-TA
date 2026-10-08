@@ -83,7 +83,8 @@ const Sidebar = () => {
         ]},
         { section: 'Keanggotaan', items: [
           { to: '/calon-anggota', icon: <HiOutlineUserAdd />, label: 'Calon Anggota' },
-          { to: '/anggota', icon: <HiOutlineUserGroup />, label: 'Daftar Anggota' },
+          { to: '/anggota', icon: <HiOutlineUserGroup />, label: 'Anggota Aktif' },
+          { to: '/migrasi-anggota', icon: <HiOutlineDocumentText />, label: 'Migrasi Anggota Lama' },
         ]},
         { section: 'Keuangan', items: [
           { to: '/simpanan/monitoring', icon: <HiOutlineCash />, label: 'Monitoring Simpanan' },
@@ -100,6 +101,7 @@ const Sidebar = () => {
           { to: '/dashboard', icon: <HiOutlineHome />, label: 'Dashboard' },
           { to: '/profil', icon: <HiOutlineUserGroup />, label: 'Profil' },
           { to: '/pinjaman/approval', icon: <HiOutlineClipboardList />, label: 'Approval Pinjaman' },
+          { to: '/angsuran/monitoring', icon: <HiOutlineCalendar />, label: 'Monitoring Angsuran' },
         ]}
       ]
     };
@@ -148,12 +150,12 @@ const Sidebar = () => {
               />
             ) : (
               <div style={{ width: 38, height: 38, borderRadius: '50%', background: 'var(--primary-600)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontWeight: 'bold', fontSize: '15px' }}>
-                {extUser?.anggota?.nama_lengkap ? extUser.anggota.nama_lengkap.charAt(0).toUpperCase() : (extUser?.email?.charAt(0).toUpperCase() || 'U')}
+                {extUser?.anggota?.nama_lengkap ? extUser.anggota.nama_lengkap.charAt(0).toUpperCase() : (extUser?.nama_lengkap ? extUser.nama_lengkap.charAt(0).toUpperCase() : (extUser?.email?.charAt(0).toUpperCase() || 'U'))}
               </div>
             )}
             <div style={{ overflow: 'hidden' }}>
               <div style={{ fontSize: 13, fontWeight: 600, color: 'white', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-                {extUser?.anggota?.nama_lengkap || extUser?.email}
+                {extUser?.anggota?.nama_lengkap || extUser?.nama_lengkap || extUser?.email}
               </div>
               <div style={{ fontSize: 11, color: '#BFC6BA', marginTop: 1 }}>
                 {extUser?.role ? (roleLabel[extUser.role] || 'User') : 'User'}

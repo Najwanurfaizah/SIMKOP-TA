@@ -1,42 +1,44 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../contexts/AuthContext';
 import SignaturePad from 'react-signature-canvas';
-import { useRef } from 'react';
+import { 
+  HiOutlinePrinter, 
+  HiOutlineDocumentText, 
+  HiOutlinePencil, 
+  HiOutlineUpload, 
+  HiOutlineTrash,
+  HiOutlineArrowLeft,
+  HiOutlineCheckCircle,
+  HiOutlineXCircle,
+  HiOutlineClock,
+  HiOutlineCash,
+  HiOutlineX,
+  HiOutlineRefresh
+} from 'react-icons/hi';
+import FormulirPinjamanPrintable from '../../components/FormulirPinjamanPrintable';
+import { getPaymentTypeLabel } from '../angsuran/MonitoringAngsuranPage';
+import type { 
+  DetailPinjaman, 
+  DetailAngsuran, 
+  DetailPencairan, 
+  DetailApprover, 
+  DetailAnggotaPinjaman,
+  DetailTransaksi,
+  DetailTransaksiUser
+} from '../../types';
 
-export interface DetailAnggotaPinjaman {
-  nama_lengkap?: string;
-}
-
-export interface DetailAngsuran {
-  id: number | string;
-  angsuran_ke: number;
-  jumlah_pokok: number;
-  jumlah_jasa: number;
-  total_angsuran: number;
-  jatuh_tempo: string;
-  status: string;
-}
-
-export interface DetailPinjaman {
-  id: number | string;
-  nomor_pinjaman: string;
-  jumlah_pinjaman: number;
-  jenis_pinjaman: string;
-  jasa_pinjaman_persen: number;
-  total_jasa: number;
-  total_bayar: number;
-  lama_angsuran: number;
-  keperluan: string;
-  status: string;
-  catatan_bendahara?: string | null;
-  catatan_ketua?: string | null;
-  tanda_tangan_ketua?: string | null;
-  anggota?: DetailAnggotaPinjaman;
-  angsuran?: DetailAngsuran[];
-}
+export type { 
+  DetailPinjaman, 
+  DetailAngsuran, 
+  DetailPencairan, 
+  DetailApprover, 
+  DetailAnggotaPinjaman,
+  DetailTransaksi,
+  DetailTransaksiUser
+};
 
 const DetailPinjamanPage = () => {
   const { id } = useParams<{ id: string }>();
@@ -44,183 +46,1220 @@ const DetailPinjamanPage = () => {
   const navigate = useNavigate();
   const [pinjaman, setPinjaman] = useState<DetailPinjaman | null>(null);
   const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<'ringkasan' | 'formulir'>('ringkasan');
+  
+  // Bendahara form states
   const [catatan, setCatatan] = useState('');
+  const [bankTujuan, setBankTujuan] = useState('');
+  const [noRekeningTujuan, setNoRekeningTujuan] = useState('');
+  const [keteranganPencairan, setKeteranganPencairan] = useState('');
+  const [buktiFile, setBuktiFile] = useState<File | null>(null);
+  const [buktiPreview, setBuktiPreview] = useState<string | null>(null);
+  const buktiInputRef = useRef<HTMLInputElement>(null);
+  
+  // Ketua signature states
+  const [sigMode, setSigMode] = useState<'draw' | 'upload'>('draw');
+  const [uploadedSig, setUploadedSig] = useState<string | null>(null);
   const sigCanvas = useRef<any>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { fetchData(); }, [id]);
+  // Payment Modal State for Bendahara
+  const [payModalAngsuran, setPayModalAngsuran] = useState<DetailAngsuran | null>(null);
+  const [payAmount, setPayAmount] = useState<number | ''>('');
+  const [payType, setPayType] = useState<'potongan_gaji' | 'manual_tunai' | 'transfer_manual'>('potongan_gaji');
+  const [payDate, setPayDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [payKeterangan, setPayKeterangan] = useState('');
+  const [submittingPay, setSubmittingPay] = useState(false);
+
+  const openPayModal = (ang: DetailAngsuran) => {
+    const sisa = Math.max(0, Math.round((parseFloat(String(ang.total_angsuran)) - parseFloat(String(ang.jumlah_dibayar || 0))) * 100) / 100);
+    setPayModalAngsuran(ang);
+    setPayAmount(sisa);
+    setPayType('potongan_gaji');
+    setPayDate(new Date().toISOString().split('T')[0]);
+    setPayKeterangan('');
+  };
+
+  const handlePaySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payModalAngsuran) return;
+    const angId = payModalAngsuran.angsuran_id || payModalAngsuran.id;
+    const sisa = Math.max(0, Math.round((parseFloat(String(payModalAngsuran.total_angsuran)) - parseFloat(String(payModalAngsuran.jumlah_dibayar || 0))) * 100) / 100);
+    const nominal = typeof payAmount === 'number' ? payAmount : parseFloat(String(payAmount));
+
+    if (isNaN(nominal) || nominal <= 0) {
+      toast.error('Jumlah pembayaran harus lebih besar dari 0');
+      return;
+    }
+    if (nominal > sisa) {
+      toast.error(`Jumlah pembayaran tidak boleh melebihi sisa tagihan (${formatRupiah(sisa)})`);
+      return;
+    }
+
+    setSubmittingPay(true);
+    try {
+      const res = await api.post(`/angsuran/${angId}/catat-bayar`, {
+        jumlah: nominal,
+        payment_type: payType,
+        tanggal_bayar: payDate,
+        keterangan: payKeterangan
+      });
+      toast.success(res.data?.message || 'Pembayaran angsuran berhasil dicatat.');
+      setPayModalAngsuran(null);
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Gagal mencatat pembayaran angsuran.');
+    } finally {
+      setSubmittingPay(false);
+    }
+  };
+
+  useEffect(() => { 
+    fetchData(); 
+  }, [id]);
 
   const fetchData = async () => {
     try {
       const res = await api.get(`/pinjaman/${id}`);
-      setPinjaman(res.data.pinjaman);
+      const data: DetailPinjaman = res.data.pinjaman;
+      setPinjaman(data);
+      if (data?.anggota) {
+        if (data.anggota.bank) setBankTujuan(data.anggota.bank);
+        if (data.anggota.no_rekening) setNoRekeningTujuan(data.anggota.no_rekening);
+      }
     } catch (err) { 
-      toast.error('Gagal memuat data'); 
+      toast.error('Gagal memuat data pinjaman'); 
     } finally { 
       setLoading(false); 
     }
   };
 
-  const formatRupiah = (n: number | undefined) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n || 0);
+  const formatRupiah = (n: number | string | null | undefined): string => {
+    const val = typeof n === 'string' ? parseFloat(n) : n;
+    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(val || 0);
+  };
 
-  const handleAction = async (action: 'review' | 'kirim-ketua' | 'approve' | 'reject' | 'cairkan') => {
+  const getStatusBadge = (status: string) => {
+    const map: Record<string, { cls: string; label: string; desc: string }> = {
+      diajukan: { cls: 'badge-info', label: 'Menunggu Review Bendahara', desc: 'Pengajuan sedang menunggu verifikasi awal dari Bendahara' },
+      ditinjau: { cls: 'badge-warning', label: 'Menunggu Persetujuan Ketua', desc: 'Telah diverifikasi Bendahara, menunggu persetujuan akhir & tanda tangan Ketua' },
+      disetujui_ketua: { cls: 'badge-info', label: 'Disetujui Ketua', desc: 'Disetujui Ketua, menunggu proses transfer pencairan dana oleh Bendahara' },
+      ditolak_bendahara: { cls: 'badge-danger', label: 'Ditolak Bendahara', desc: 'Pengajuan tidak disetujui pada tahap verifikasi Bendahara' },
+      ditolak_ketua: { cls: 'badge-danger', label: 'Ditolak Ketua', desc: 'Pengajuan tidak disetujui pada tahap persetujuan Ketua' },
+      dicairkan: { cls: 'badge-success', label: 'Pinjaman Aktif (Dicairkan)', desc: 'Dana telah dicairkan dan kewajiban angsuran bulanan sedang berjalan' },
+      selesai: { cls: 'badge-secondary', label: 'Selesai (Lunas)', desc: 'Seluruh angsuran pinjaman telah lunas dicatat' }
+    };
+    const item = map[status] || { cls: 'badge-secondary', label: status ? status.replace(/_/g, ' ') : '-', desc: '' };
+    return (
+      <div style={{ textAlign: 'right' }}>
+        <span className={`badge ${item.cls}`} style={{ fontSize: 13, padding: '6px 12px' }}>{item.label}</span>
+      </div>
+    );
+  };
+
+  const handleBendaharaReview = async (actionType: 'teruskan' | 'tolak') => {
+    if (actionType === 'tolak' && !catatan.trim()) {
+      toast.error('Catatan alasan penolakan wajib diisi');
+      return;
+    }
+    setActionLoading(true);
     try {
-      const endpoint = action === 'review' ? `/pinjaman/${id}/review`
-        : action === 'kirim-ketua' ? `/pinjaman/${id}/kirim-ketua`
-        : action === 'approve' ? `/pinjaman/${id}/approve`
-        : action === 'reject' ? `/pinjaman/${id}/reject`
-        : action === 'cairkan' ? `/pinjaman/${id}/cairkan`
-        : null;
-      
-      if (!endpoint) return;
-
-      let tanda_tangan = null;
-      if (action === 'approve' && sigCanvas.current) {
-        if (sigCanvas.current.isEmpty()) {
-          toast.error('Tanda tangan tidak boleh kosong');
-          return;
-        }
-        tanda_tangan = sigCanvas.current.getTrimmedCanvas().toDataURL('image/png');
-      }
-
-      await api.put(endpoint, { catatan, tanda_tangan });
-      toast.success('Berhasil!');
+      const res = await api.put(`/pinjaman/${id}/review`, {
+        catatan,
+        action: actionType
+      });
+      toast.success(res.data?.message || (actionType === 'tolak' ? 'Pinjaman ditolak' : 'Pinjaman berhasil diteruskan ke Ketua'));
+      setCatatan('');
       fetchData();
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Gagal');
+      toast.error(err.response?.data?.message || 'Gagal memproses review');
+    } finally {
+      setActionLoading(false);
     }
+  };
+
+  const handleSignatureFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('File harus berupa gambar (PNG, JPG, JPEG)');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('Ukuran file tanda tangan maksimal 2MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string;
+      setUploadedSig(dataUrl);
+      toast.success('Tanda tangan berhasil diunggah');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleKetuaDecision = async (decision: 'approve' | 'reject') => {
+    if (decision === 'reject' && !catatan.trim()) {
+      toast.error('Catatan alasan penolakan wajib diisi');
+      return;
+    }
+
+    let tanda_tangan: string | null = null;
+    if (decision === 'approve') {
+      if (sigMode === 'draw') {
+        if (!sigCanvas.current || sigCanvas.current.isEmpty()) {
+          toast.error('Tanda tangan digital wajib digores untuk menyetujui');
+          return;
+        }
+        tanda_tangan = sigCanvas.current.toDataURL('image/png');
+      } else {
+        if (!uploadedSig) {
+          toast.error('Silakan unggah file gambar tanda tangan terlebih dahulu');
+          return;
+        }
+        tanda_tangan = uploadedSig;
+      }
+    }
+
+    setActionLoading(true);
+    try {
+      const endpoint = decision === 'approve' ? `/pinjaman/${id}/approve` : `/pinjaman/${id}/reject`;
+      const res = await api.put(endpoint, {
+        catatan,
+        tanda_tangan
+      });
+      toast.success(res.data?.message || (decision === 'approve' ? 'Pinjaman berhasil disetujui' : 'Pinjaman ditolak'));
+      setCatatan('');
+      setUploadedSig(null);
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Gagal memproses keputusan');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleBuktiChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error('Ukuran file maksimal 5MB');
+        return;
+      }
+      setBuktiFile(file);
+      if (file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          setBuktiPreview(ev.target?.result as string);
+        };
+        reader.readAsDataURL(file);
+      } else {
+        setBuktiPreview(null);
+      }
+    }
+  };
+
+  const handleCairkan = async () => {
+    if (!bankTujuan.trim() || !noRekeningTujuan.trim()) {
+      toast.error('Bank tujuan dan nomor rekening tujuan harus diisi');
+      return;
+    }
+    if (!buktiFile) {
+      toast.error('Bukti transfer wajib diunggah sebelum pencairan');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      const formData = new FormData();
+      formData.append('bank_tujuan', bankTujuan);
+      formData.append('no_rekening_tujuan', noRekeningTujuan);
+      if (keteranganPencairan) formData.append('keterangan', keteranganPencairan);
+      formData.append('bukti_pencairan', buktiFile);
+
+      const res = await api.put(`/pinjaman/${id}/cairkan`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      toast.success(res.data?.message || 'Pinjaman berhasil dicairkan!');
+      setBuktiFile(null);
+      setBuktiPreview(null);
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Gagal mencairkan pinjaman');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handlePrint = () => {
+    window.print();
   };
 
   if (loading) return <div className="loading-page"><div className="spinner"></div></div>;
   if (!pinjaman) return <div className="empty-state"><h3>Data tidak ditemukan</h3></div>;
 
+  const currentTtdKetuaPreview = (user?.role === 'ketua' && pinjaman.status === 'ditinjau' && sigMode === 'upload' && uploadedSig)
+    ? uploadedSig
+    : pinjaman.tanda_tangan_ketua;
+
+  const activeKetuaNamePreview = user?.role === 'ketua' ? (user?.anggota?.nama_lengkap || user?.nama_lengkap) : undefined;
+  const activeKetuaNipPreview = user?.role === 'ketua' ? (user?.anggota?.nip_nik || user?.nip_nik) : undefined;
+
+  // Installment Calculations
+  const angsuranList = pinjaman.angsuran || [];
+  const totalTenor = pinjaman.tenor || angsuranList.length || 1;
+  const lunasAngsurans = angsuranList.filter(a => a.status === 'lunas');
+  const lunasCount = lunasAngsurans.length;
+  const sisaBulan = Math.max(0, totalTenor - lunasCount);
+  const totalDibayar = lunasAngsurans.reduce((sum, a) => sum + parseFloat(String(a.jumlah_dibayar || a.total_angsuran || 0)), 0);
+  const totalKewajiban = angsuranList.reduce((sum, a) => sum + parseFloat(String(a.total_angsuran || 0)), 0);
+  const sisaKewajiban = Math.max(0, totalKewajiban - totalDibayar);
+  const progressPercent = totalTenor > 0 ? Math.min(100, Math.round((lunasCount / totalTenor) * 100)) : 0;
+
+  // Stages for Visual Lifecycle Stepper
+  const isRejected = pinjaman.status === 'ditolak_bendahara' || pinjaman.status === 'ditolak_ketua';
+  const steps = [
+    {
+      label: '1. Pengajuan',
+      desc: pinjaman.tanggal_pengajuan ? new Date(pinjaman.tanggal_pengajuan).toLocaleDateString('id-ID') : 'Diajukan',
+      active: true,
+      completed: true,
+      failed: false
+    },
+    {
+      label: '2. Review Bendahara',
+      desc: pinjaman.tanggal_review ? new Date(pinjaman.tanggal_review).toLocaleDateString('id-ID') : (pinjaman.status === 'diajukan' ? 'Sedang Diproses' : '-'),
+      active: ['ditinjau', 'disetujui_ketua', 'dicairkan', 'selesai', 'ditolak_bendahara', 'ditolak_ketua'].includes(pinjaman.status),
+      completed: ['ditinjau', 'disetujui_ketua', 'dicairkan', 'selesai', 'ditolak_ketua'].includes(pinjaman.status),
+      failed: pinjaman.status === 'ditolak_bendahara'
+    },
+    {
+      label: '3. Persetujuan Ketua',
+      desc: pinjaman.tanggal_persetujuan ? new Date(pinjaman.tanggal_persetujuan).toLocaleDateString('id-ID') : (pinjaman.status === 'ditinjau' ? 'Menunggu Ketua' : '-'),
+      active: ['disetujui_ketua', 'dicairkan', 'selesai', 'ditolak_ketua'].includes(pinjaman.status),
+      completed: ['disetujui_ketua', 'dicairkan', 'selesai'].includes(pinjaman.status),
+      failed: pinjaman.status === 'ditolak_ketua'
+    },
+    {
+      label: '4. Pencairan Dana',
+      desc: pinjaman.pencairan?.tanggal_pencairan ? new Date(pinjaman.pencairan.tanggal_pencairan).toLocaleDateString('id-ID') : (pinjaman.status === 'disetujui_ketua' ? 'Menunggu Transfer' : '-'),
+      active: ['dicairkan', 'selesai'].includes(pinjaman.status),
+      completed: ['dicairkan', 'selesai'].includes(pinjaman.status),
+      failed: false
+    },
+    {
+      label: '5. Pelunasan',
+      desc: pinjaman.status === 'selesai' ? 'Lunas Selesai' : (pinjaman.status === 'dicairkan' ? `${lunasCount}/${totalTenor} Bln` : '-'),
+      active: pinjaman.status === 'selesai',
+      completed: pinjaman.status === 'selesai',
+      failed: false
+    }
+  ];
+
   return (
     <div>
-      <div className="page-header">
-        <h1 className="page-title">Detail Pinjaman {pinjaman.nomor_pinjaman}</h1>
+      {/* HEADER WITH PRINT ACTION */}
+      <div className="page-header flex justify-between items-center flex-wrap gap-12 screen-only">
+        <div className="flex items-center gap-12">
+          <button 
+            type="button" 
+            onClick={() => navigate(-1)} 
+            className="btn btn-secondary btn-sm flex items-center gap-6"
+            title="Kembali"
+          >
+            <HiOutlineArrowLeft /> Kembali
+          </button>
+          <div>
+            <h1 className="page-title" style={{ margin: 0 }}>Detail Pinjaman {pinjaman.nomor_pinjaman}</h1>
+            <p className="page-subtitle" style={{ margin: '4px 0 0' }}>Formulir, histori persetujuan, dan pengelolaan pinjaman anggota</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-10">
+          <button 
+            type="button" 
+            onClick={handlePrint} 
+            className="btn btn-secondary flex items-center gap-8"
+            style={{ fontWeight: 600 }}
+          >
+            <HiOutlinePrinter size={18} /> Cetak Formulir (PDF)
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-2">
-        <div className="card">
-          <h3 className="card-title" style={{ marginBottom: 20 }}>Informasi Pinjaman</h3>
-          {[
-            ['Nomor', pinjaman.nomor_pinjaman],
-            ['Nama', pinjaman.anggota?.nama_lengkap],
-            ['Jenis', pinjaman.jenis_pinjaman],
-            ['Jumlah', formatRupiah(pinjaman.jumlah_pinjaman)],
-            ['Jasa', `${pinjaman.jasa_pinjaman_persen}% /bulan`],
-            ['Total Jasa', formatRupiah(pinjaman.total_jasa)],
-            ['Total Bayar', formatRupiah(pinjaman.total_bayar)],
-            ['Lama Angsuran', `${pinjaman.lama_angsuran} bulan`],
-            ['Angsuran/bulan', formatRupiah(pinjaman.total_bayar / pinjaman.lama_angsuran)],
-            ['Keperluan', pinjaman.keperluan],
-            ['Status', pinjaman.status.replace(/_/g, ' ')],
-          ].map(([label, value]) => (
-            <div key={label} className="flex justify-between" style={{ padding: '8px 0', borderBottom: '1px solid var(--border-color)' }}>
-              <span style={{ color: 'var(--text-secondary)', fontSize: 14 }}>{label}</span>
-              <span style={{ color: 'var(--text-primary)', fontSize: 14, fontWeight: 500 }}>{value}</span>
-            </div>
-          ))}
-        </div>
+      {/* VIEW TOGGLE TABS */}
+      <div className="view-toggle-bar flex gap-8 mb-20 screen-only" style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: 12 }}>
+        <button
+          type="button"
+          onClick={() => setActiveTab('ringkasan')}
+          className={`btn btn-sm ${activeTab === 'ringkasan' ? 'btn-primary' : 'btn-secondary'} flex items-center gap-6`}
+        >
+          <HiOutlineDocumentText size={16} /> Ringkasan Informasi & Aksi
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('formulir')}
+          className={`btn btn-sm ${activeTab === 'formulir' ? 'btn-primary' : 'btn-secondary'} flex items-center gap-6`}
+        >
+          <HiOutlinePrinter size={16} /> Preview Formulir Fisik (KPRI)
+        </button>
+      </div>
 
-        <div>
-          {pinjaman.catatan_bendahara && (
-            <div className="card" style={{ marginBottom: 16 }}>
-              <h4 style={{ color: 'var(--text-primary)', marginBottom: 8 }}>Catatan Bendahara</h4>
-              <p style={{ color: 'var(--text-secondary)' }}>{pinjaman.catatan_bendahara}</p>
-            </div>
-          )}
-          {pinjaman.catatan_ketua && (
-            <div className="card" style={{ marginBottom: 16 }}>
-              <h4 style={{ color: 'var(--text-primary)', marginBottom: 8 }}>Catatan Ketua</h4>
-              <p style={{ color: 'var(--text-secondary)' }}>{pinjaman.catatan_ketua}</p>
-            </div>
-          )}
-          {pinjaman.tanda_tangan_ketua && (
-            <div className="card" style={{ marginBottom: 16 }}>
-              <h4 style={{ color: 'var(--text-primary)', marginBottom: 8 }}>Tanda Tangan Ketua</h4>
-              <img src={pinjaman.tanda_tangan_ketua} alt="Tanda Tangan Ketua" style={{ maxWidth: '100%', border: '1px solid #ddd', borderRadius: 4 }} />
-            </div>
-          )}
+      {/* TAB 1: RINGKASAN & AKSI */}
+      {activeTab === 'ringkasan' && (
+        <div className="screen-only">
+          
+          {/* STAGE TIMELINE / LIFECYCLE STEPPER */}
+          <div className="card mb-20" style={{ padding: '18px 20px' }}>
+            <h4 style={{ margin: '0 0 16px', fontSize: 15, fontWeight: 600, color: 'var(--text-primary)' }}>
+              Alur & Status Pengajuan Pinjaman
+            </h4>
+            <div className="grid grid-5" style={{ gap: 10 }}>
+              {steps.map((st, sIdx) => {
+                let borderCol = 'var(--border-color)';
+                let bgCol = 'var(--bg-secondary)';
+                let textCol = 'var(--text-muted)';
+                let icon = <HiOutlineClock size={20} />;
 
-          {/* Bendahara Actions */}
-          {user?.role === 'bendahara' && ['diajukan', 'ditinjau_bendahara'].includes(pinjaman.status) && (
-            <div className="card">
-              <h4 style={{ color: 'var(--text-primary)', marginBottom: 16 }}>Aksi Bendahara</h4>
-              <div className="form-group">
-                <label className="form-label">Catatan</label>
-                <textarea className="form-textarea" value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Catatan review..."></textarea>
-              </div>
-              <div className="flex gap-12">
-                <button onClick={() => handleAction('kirim-ketua')} className="btn btn-primary">Kirim ke Ketua</button>
-                <button onClick={() => handleAction('review')} className="btn btn-secondary">Simpan Review</button>
-              </div>
-            </div>
-          )}
+                if (st.failed) {
+                  borderCol = 'var(--danger)';
+                  bgCol = 'rgba(239,68,68,0.08)';
+                  textCol = 'var(--danger)';
+                  icon = <HiOutlineXCircle size={20} style={{ color: 'var(--danger)' }} />;
+                } else if (st.completed) {
+                  borderCol = 'var(--success)';
+                  bgCol = 'rgba(34,197,94,0.08)';
+                  textCol = 'var(--success)';
+                  icon = <HiOutlineCheckCircle size={20} style={{ color: 'var(--success)' }} />;
+                } else if (st.active) {
+                  borderCol = 'var(--primary-600)';
+                  bgCol = 'rgba(59,130,246,0.08)';
+                  textCol = 'var(--primary-600)';
+                  icon = <HiOutlineClock size={20} style={{ color: 'var(--primary-600)' }} />;
+                }
 
-          {user?.role === 'bendahara' && pinjaman.status === 'disetujui' && (
-            <div className="card">
-              <h4 style={{ color: 'var(--text-primary)', marginBottom: 16 }}>Pencairan Dana</h4>
-              <button onClick={() => handleAction('cairkan')} className="btn btn-primary btn-lg btn-block">Cairkan Pinjaman</button>
+                return (
+                  <div key={sIdx} style={{ 
+                    border: `1.5px solid ${borderCol}`, 
+                    background: bgCol, 
+                    borderRadius: 8, 
+                    padding: '10px 12px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    minHeight: 80
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{st.label}</span>
+                      {icon}
+                    </div>
+                    <div style={{ fontSize: 11, color: textCol, fontWeight: 500, marginTop: 4 }}>
+                      {st.desc}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          )}
+          </div>
 
-          {/* Ketua Actions */}
-          {user?.role === 'ketua' && pinjaman.status === 'ditinjau' && (
-            <div className="card">
-              <h4 style={{ color: 'var(--text-primary)', marginBottom: 16 }}>Keputusan Ketua</h4>
-              <div className="form-group">
-                <label className="form-label">Catatan</label>
-                <textarea className="form-textarea" value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Catatan..."></textarea>
-              </div>
-              <div className="form-group" style={{ marginBottom: 16 }}>
-                <label className="form-label flex justify-between">
-                  Tanda Tangan
-                  <button type="button" onClick={() => sigCanvas.current?.clear()} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 12 }}>Bersihkan</button>
-                </label>
-                <div style={{ border: '1px solid var(--border-color)', borderRadius: 8, background: '#fff' }}>
-                  <SignaturePad ref={sigCanvas} canvasProps={{ width: 400, height: 150, className: 'sigCanvas' }} />
+          {/* REJECTION ALERT CARD (IF REJECTED) */}
+          {isRejected && (
+            <div className="card mb-20" style={{ borderColor: 'var(--danger)', background: 'rgba(239,68,68,0.06)' }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+                <HiOutlineXCircle size={32} style={{ color: 'var(--danger)', flexShrink: 0, marginTop: 2 }} />
+                <div>
+                  <h4 style={{ margin: '0 0 6px', color: 'var(--danger)', fontSize: 16, fontWeight: 600 }}>
+                    {pinjaman.status === 'ditolak_bendahara' ? 'Pengajuan Ditolak oleh Bendahara' : 'Pengajuan Ditolak oleh Ketua'}
+                  </h4>
+                  <p style={{ margin: '0 0 10px', color: 'var(--text-primary)', fontSize: 14 }}>
+                    <strong>Alasan Penolakan:</strong> {pinjaman.catatan_penolakan || pinjaman.catatan_bendahara || pinjaman.catatan_ketua || 'Tidak ada catatan penolakan.'}
+                  </p>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    Ditolak pada: {pinjaman.status === 'ditolak_bendahara'
+                      ? (pinjaman.tanggal_review ? new Date(pinjaman.tanggal_review).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-')
+                      : (pinjaman.tanggal_persetujuan ? new Date(pinjaman.tanggal_persetujuan).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : (pinjaman.tanggal_review ? new Date(pinjaman.tanggal_review).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'))}
+                  </div>
                 </div>
               </div>
-              <div className="flex gap-12">
-                <button onClick={() => handleAction('approve')} className="btn btn-primary">Setujui</button>
-                <button onClick={() => handleAction('reject')} className="btn btn-danger">Tolak</button>
+            </div>
+          )}
+
+          {/* INSTALLMENT PROGRESS DASHBOARD (IF ACTIVE/DICAIKAN OR SELESAI) */}
+          {['dicairkan', 'selesai'].includes(pinjaman.status) && (
+            <div className="card mb-20" style={{ padding: '18px 20px', background: 'linear-gradient(135deg, rgba(34,197,94,0.04), rgba(59,130,246,0.04))', border: '1px solid var(--border-color)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
+                <h4 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--text-primary)' }}>
+                  Progress & Ringkasan Angsuran Pinjaman
+                </h4>
+                <span className={`badge ${pinjaman.status === 'selesai' ? 'badge-secondary' : 'badge-success'}`}>
+                  {pinjaman.status === 'selesai' ? 'Lunas Selesai' : 'Pinjaman Aktif Sedang Berjalan'}
+                </span>
+              </div>
+
+              {/* PROGRESS BAR */}
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6, fontWeight: 500 }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Status Angsuran Terbayar</span>
+                  <span style={{ color: 'var(--primary-600)', fontWeight: 600 }}>{lunasCount} dari {totalTenor} Bulan ({progressPercent}%)</span>
+                </div>
+                <div style={{ width: '100%', height: 10, background: 'var(--border-color)', borderRadius: 5, overflow: 'hidden' }}>
+                  <div style={{ width: `${progressPercent}%`, height: '100%', background: pinjaman.status === 'selesai' ? 'var(--primary-600)' : 'var(--success)', borderRadius: 5, transition: 'width 0.4s ease' }}></div>
+                </div>
+              </div>
+
+              <div className="grid grid-4" style={{ gap: 12 }}>
+                <div style={{ background: 'var(--bg-card)', padding: '12px 14px', borderRadius: 8, border: '1px solid var(--border-color)' }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Total Pinjaman</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', marginTop: 4 }}>{formatRupiah(pinjaman.jumlah_pinjaman)}</div>
+                </div>
+                <div style={{ background: 'var(--bg-card)', padding: '12px 14px', borderRadius: 8, border: '1px solid var(--border-color)' }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Total Sudah Dibayar</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--success)', marginTop: 4 }}>{formatRupiah(totalDibayar)}</div>
+                </div>
+                <div style={{ background: 'var(--bg-card)', padding: '12px 14px', borderRadius: 8, border: '1px solid var(--border-color)' }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Sisa Kewajiban Tagihan</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: sisaKewajiban > 0 ? 'var(--danger)' : 'var(--text-muted)', marginTop: 4 }}>{formatRupiah(sisaKewajiban)}</div>
+                </div>
+                <div style={{ background: 'var(--bg-card)', padding: '12px 14px', borderRadius: 8, border: '1px solid var(--border-color)' }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Sisa Masa Angsuran</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', marginTop: 4 }}>{sisaBulan} Bulan</div>
+                </div>
               </div>
             </div>
           )}
-        </div>
-      </div>
 
-      {/* Jadwal Angsuran */}
-      {(pinjaman.angsuran?.length ?? 0) > 0 && (
-        <div className="card mt-24">
-          <div className="card-header"><h3 className="card-title">Jadwal Angsuran</h3></div>
+          <div className="grid grid-2">
+            {/* SISI KIRI: INFORMASI PINJAMAN */}
+            <div className="card">
+              <div className="card-header flex justify-between items-center">
+                <h3 className="card-title">Informasi Pinjaman</h3>
+                {getStatusBadge(pinjaman.status)}
+              </div>
+
+              {/* Rincian Khusus jika Perpanjangan */}
+              {pinjaman.jenis_pinjaman === 'perpanjangan' && (
+                <div style={{ 
+                  background: 'linear-gradient(135deg, rgba(245,158,11,0.06), rgba(59,130,246,0.06))', 
+                  border: '1px solid #fde68a', 
+                  borderRadius: 8, 
+                  padding: '12px 14px', 
+                  marginBottom: 14 
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8, fontSize: 13 }}>
+                    <HiOutlineRefresh style={{ color: 'var(--warning)' }} size={16} />
+                    <span>Rincian Skema Perpanjangan Pinjaman</span>
+                  </div>
+                  <div className="flex justify-between items-center" style={{ padding: '3px 0', fontSize: 13 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Pinjaman Sebelumnya:</span>
+                    <span style={{ fontWeight: 600 }}>
+                      {pinjaman.pinjaman_sebelumnya?.nomor_pinjaman || (pinjaman.pinjaman_sebelumnya_id ? `ID #${pinjaman.pinjaman_sebelumnya_id}` : '-')}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center" style={{ padding: '3px 0', fontSize: 13 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Sisa Pinjaman Lama:</span>
+                    <span style={{ fontWeight: 600, color: 'var(--danger)' }}>- {formatRupiah(pinjaman.sisa_pinjaman_lama)}</span>
+                  </div>
+                  <div className="flex justify-between items-center" style={{ padding: '3px 0', fontSize: 13 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Dana Risiko (1%):</span>
+                    <span style={{ fontWeight: 600, color: 'var(--warning)' }}>- {formatRupiah(pinjaman.dana_risiko)}</span>
+                  </div>
+                  <div className="flex justify-between items-center" style={{ padding: '3px 0', fontSize: 13 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Pinjaman Baru:</span>
+                    <span style={{ fontWeight: 600 }}>{formatRupiah(pinjaman.jumlah_pinjaman)}</span>
+                  </div>
+                  <div className="flex justify-between items-center" style={{ padding: '6px 0', borderTop: '1px dashed var(--border-color)', marginTop: 4, fontSize: 14, fontWeight: 700 }}>
+                    <span style={{ color: 'var(--text-primary)' }}>Jumlah yang Ditransfer:</span>
+                    <span style={{ color: 'var(--success)', fontSize: 15 }}>
+                      {formatRupiah(pinjaman.jumlah_ditransfer !== undefined && pinjaman.jumlah_ditransfer !== null ? pinjaman.jumlah_ditransfer : pinjaman.jumlah_pinjaman)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {[
+                ['Nomor Pinjaman', pinjaman.nomor_pinjaman],
+                ['Nama Anggota', pinjaman.anggota?.nama_lengkap || '-'],
+                ['No. Anggota', pinjaman.anggota?.no_anggota || '-'],
+                ['NIP / NIK', pinjaman.anggota?.nip_nik || '-'],
+                ['Pangkat / Golongan', pinjaman.anggota?.pangkat_golongan || '-'],
+                ['Unit Kerja', pinjaman.anggota?.unit_kerja || '-'],
+                ['Jenis Pinjaman', pinjaman.jenis_pinjaman === 'pertama' ? 'Pinjaman Pertama' : (pinjaman.jenis_pinjaman === 'perpanjangan' ? 'Perpanjangan' : 'Pinjaman Berikutnya')],
+                ['Jumlah Pinjaman (Baru)', formatRupiah(pinjaman.jumlah_pinjaman)],
+                ...(pinjaman.jenis_pinjaman === 'perpanjangan' ? [
+                  ['Jumlah yang Ditransfer', formatRupiah(pinjaman.jumlah_ditransfer !== undefined && pinjaman.jumlah_ditransfer !== null ? pinjaman.jumlah_ditransfer : pinjaman.jumlah_pinjaman)]
+                ] : []),
+                ['Tenor', `${pinjaman.tenor} Bulan`],
+                ['Jasa Koperasi', '0,8% / bulan (Flat/Anuitas KPRI)'],
+                ['Tujuan Pinjaman', pinjaman.tujuan || '-'],
+                ['Tanggal Pengajuan', pinjaman.tanggal_pengajuan ? new Date(pinjaman.tanggal_pengajuan).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'],
+              ].map(([label, value]) => (
+                <div key={label as string} className="flex justify-between items-center" style={{ padding: '9px 0', borderBottom: '1px solid var(--border-color)' }}>
+                  <span style={{ color: 'var(--text-secondary)', fontSize: 14 }}>{label}</span>
+                  <span style={{ color: 'var(--text-primary)', fontSize: 14, fontWeight: 500 }}>{value}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* SISI KANAN: REVIEW, APPROVAL, PENCAIRAN, DAN AKSI ROLE */}
+            <div>
+              {/* Catatan Review Bendahara */}
+              {pinjaman.catatan_bendahara && (
+                <div className="card" style={{ marginBottom: 16 }}>
+                  <h4 style={{ color: 'var(--text-primary)', marginBottom: 8 }}>Catatan Review Bendahara</h4>
+                  <p style={{ color: 'var(--text-secondary)', margin: '0 0 6px' }}>{pinjaman.catatan_bendahara}</p>
+                  {pinjaman.reviewer && (
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      Diverifikasi oleh: {pinjaman.reviewer.anggota?.nama_lengkap || pinjaman.reviewer.nama_lengkap || 'Bendahara'} 
+                      {pinjaman.tanggal_review && ` pada ${new Date(pinjaman.tanggal_review).toLocaleDateString('id-ID')}`}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Catatan & Tanda Tangan Ketua */}
+              {(pinjaman.catatan_ketua || pinjaman.tanda_tangan_ketua) && (
+                <div className="card" style={{ marginBottom: 16 }}>
+                  <h4 style={{ color: 'var(--text-primary)', marginBottom: 8 }}>Persetujuan Ketua Koperasi</h4>
+                  {pinjaman.catatan_ketua && (
+                    <p style={{ color: 'var(--text-secondary)', margin: '0 0 10px' }}>
+                      <strong>Catatan:</strong> {pinjaman.catatan_ketua}
+                    </p>
+                  )}
+                  {pinjaman.tanda_tangan_ketua && (
+                    <div style={{ marginBottom: 8 }}>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>Tanda Tangan Digital Disetujui:</div>
+                      <div style={{ background: '#f8fafc', border: '1px solid var(--border-color)', borderRadius: 8, padding: 8, display: 'inline-block' }}>
+                        <img src={pinjaman.tanda_tangan_ketua} alt="Tanda Tangan Ketua" style={{ maxWidth: 200, maxHeight: 90, objectFit: 'contain' }} />
+                      </div>
+                    </div>
+                  )}
+                  {pinjaman.approver && (
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      Disetujui oleh: <strong>{pinjaman.approver.anggota?.nama_lengkap || pinjaman.approver.nama_lengkap || 'Ketua'}</strong>
+                      {pinjaman.approver.anggota?.nip_nik && ` (NIP: ${pinjaman.approver.anggota.nip_nik})`}
+                      {pinjaman.tanggal_persetujuan && ` pada ${new Date(pinjaman.tanggal_persetujuan).toLocaleDateString('id-ID')}`}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Informasi Pencairan jika sudah dicairkan */}
+              {pinjaman.pencairan && (
+                <div className="card" style={{ marginBottom: 16 }}>
+                  <h4 style={{ color: 'var(--text-primary)', marginBottom: 12 }}>Informasi Pencairan Dana</h4>
+                  <div className="flex justify-between" style={{ padding: '6px 0', borderBottom: '1px solid var(--border-color)', fontSize: 14 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Status Pencairan</span>
+                    <span className="badge badge-success">Dana Berhasil Dicairkan</span>
+                  </div>
+                  <div className="flex justify-between" style={{ padding: '6px 0', borderBottom: '1px solid var(--border-color)', fontSize: 14 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Bank Tujuan</span>
+                    <span style={{ fontWeight: 500 }}>{pinjaman.pencairan.bank_tujuan || '-'}</span>
+                  </div>
+                  <div className="flex justify-between" style={{ padding: '6px 0', borderBottom: '1px solid var(--border-color)', fontSize: 14 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>No. Rekening Tujuan</span>
+                    <span style={{ fontWeight: 500 }}>{pinjaman.pencairan.no_rekening_tujuan || '-'}</span>
+                  </div>
+                  <div className="flex justify-between" style={{ padding: '6px 0', borderBottom: '1px solid var(--border-color)', fontSize: 14 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Tanggal Pencairan</span>
+                    <span style={{ fontWeight: 500 }}>{pinjaman.pencairan.tanggal_pencairan ? new Date(pinjaman.pencairan.tanggal_pencairan).toLocaleDateString('id-ID') : '-'}</span>
+                  </div>
+                  <div className="flex justify-between" style={{ padding: '6px 0', borderBottom: '1px solid var(--border-color)', fontSize: 14 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Jumlah Pencairan</span>
+                    <span style={{ fontWeight: 600 }}>{formatRupiah(pinjaman.pencairan.jumlah_pencairan)}</span>
+                  </div>
+                  {pinjaman.pencairan.keterangan && (
+                    <div style={{ padding: '6px 0', borderBottom: '1px solid var(--border-color)', fontSize: 13, color: 'var(--text-muted)' }}>
+                      <strong>Keterangan:</strong> {pinjaman.pencairan.keterangan}
+                    </div>
+                  )}
+                  <div style={{ paddingTop: 10 }}>
+                    <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8, color: 'var(--text-secondary)' }}>Bukti Transfer Pencairan:</div>
+                    {pinjaman.pencairan.bukti_pencairan ? (
+                      pinjaman.pencairan.bukti_pencairan.toLowerCase().endsWith('.pdf') ? (
+                        <a
+                          href={pinjaman.pencairan.bukti_pencairan.startsWith('http') ? pinjaman.pencairan.bukti_pencairan : `http://localhost:5000${pinjaman.pencairan.bukti_pencairan}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="btn btn-secondary btn-sm flex items-center gap-6"
+                          style={{ display: 'inline-flex' }}
+                        >
+                          <HiOutlineDocumentText /> Lihat Bukti Transfer (PDF)
+                        </a>
+                      ) : (
+                        <div>
+                          <a
+                            href={pinjaman.pencairan.bukti_pencairan.startsWith('http') ? pinjaman.pencairan.bukti_pencairan : `http://localhost:5000${pinjaman.pencairan.bukti_pencairan}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <img
+                              src={pinjaman.pencairan.bukti_pencairan.startsWith('http') ? pinjaman.pencairan.bukti_pencairan : `http://localhost:5000${pinjaman.pencairan.bukti_pencairan}`}
+                              alt="Bukti Transfer"
+                              style={{ maxHeight: 180, maxWidth: '100%', objectFit: 'contain', borderRadius: 6, border: '1px solid var(--border-color)' }}
+                            />
+                          </a>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>* Klik gambar untuk melihat ukuran penuh</div>
+                        </div>
+                      )
+                    ) : (
+                      <div style={{ fontSize: 13, color: 'var(--text-muted)', fontStyle: 'italic' }}>Bukti transfer tidak tersedia.</div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Bendahara Actions: Status 'diajukan' -> Review / Teruskan ke Ketua */}
+              {user?.role === 'bendahara' && pinjaman.status === 'diajukan' && (
+                <div className="card" style={{ marginBottom: 16 }}>
+                  <h4 style={{ color: 'var(--text-primary)', marginBottom: 16 }}>Verifikasi & Review Bendahara</h4>
+                  <div className="form-group">
+                    <label className="form-label">Catatan Review (Wajib diisi jika menolak)</label>
+                    <textarea className="form-textarea" value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Tulis catatan verifikasi atau alasan penolakan..."></textarea>
+                  </div>
+                  <div className="flex gap-12">
+                    <button type="button" onClick={() => handleBendaharaReview('teruskan')} className="btn btn-primary" disabled={actionLoading}>
+                      {actionLoading ? <span className="spinner spinner-sm"></span> : 'Verifikasi & Teruskan ke Ketua'}
+                    </button>
+                    <button type="button" onClick={() => handleBendaharaReview('tolak')} className="btn btn-danger" disabled={actionLoading}>
+                      Tolak Pinjaman
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Bendahara Actions: Status 'disetujui_ketua' -> Pencairan */}
+              {user?.role === 'bendahara' && pinjaman.status === 'disetujui_ketua' && (
+                <div className="card" style={{ marginBottom: 16 }}>
+                  <h4 style={{ color: 'var(--text-primary)', marginBottom: 16 }}>Pencairan Dana</h4>
+
+                  {pinjaman.jenis_pinjaman === 'perpanjangan' && (
+                    <div style={{ background: '#eff6ff', padding: '12px 14px', borderRadius: 8, border: '1px solid #bfdbfe', marginBottom: 14 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: '#1d4ed8', marginBottom: 6 }}>Rincian Pencairan Perpanjangan</div>
+                      <div className="flex justify-between" style={{ fontSize: 12, padding: '2px 0' }}>
+                        <span style={{ color: 'var(--text-secondary)' }}>Total Pinjaman Baru:</span>
+                        <span style={{ fontWeight: 500 }}>{formatRupiah(pinjaman.jumlah_pinjaman)}</span>
+                      </div>
+                      <div className="flex justify-between" style={{ fontSize: 12, padding: '2px 0' }}>
+                        <span style={{ color: 'var(--text-secondary)' }}>Pelunasan Sisa Pinjaman Lama:</span>
+                        <span style={{ color: 'var(--danger)', fontWeight: 500 }}>- {formatRupiah(pinjaman.sisa_pinjaman_lama)}</span>
+                      </div>
+                      <div className="flex justify-between" style={{ fontSize: 12, padding: '2px 0' }}>
+                        <span style={{ color: 'var(--text-secondary)' }}>Dana Risiko (1%):</span>
+                        <span style={{ color: 'var(--warning)', fontWeight: 500 }}>- {formatRupiah(pinjaman.dana_risiko)}</span>
+                      </div>
+                      <div className="flex justify-between" style={{ fontSize: 13, padding: '6px 0', borderTop: '1px solid #bfdbfe', marginTop: 4, fontWeight: 700 }}>
+                        <span style={{ color: '#1d4ed8' }}>Nominal Aktual yang Ditransfer:</span>
+                        <span style={{ color: 'var(--success)' }}>
+                          {formatRupiah(pinjaman.jumlah_ditransfer !== undefined && pinjaman.jumlah_ditransfer !== null ? pinjaman.jumlah_ditransfer : pinjaman.jumlah_pinjaman)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="form-group">
+                    <label className="form-label">
+                      {pinjaman.jenis_pinjaman === 'perpanjangan' ? 'Jumlah Transfer Pencairan (Bersih)' : 'Jumlah Pencairan (Sesuai Pinjaman Disetujui)'}
+                    </label>
+                    <input 
+                      type="text" 
+                      className="form-input" 
+                      value={formatRupiah(pinjaman.jenis_pinjaman === 'perpanjangan' ? (pinjaman.jumlah_ditransfer || pinjaman.jumlah_pinjaman) : pinjaman.jumlah_pinjaman)} 
+                      disabled 
+                      style={{ background: 'var(--bg-secondary, #f1f5f9)', fontWeight: 600 }} 
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Bank Tujuan *</label>
+                    <input type="text" className="form-input" placeholder="Contoh: Bank Nagari / BNI" value={bankTujuan} onChange={(e) => setBankTujuan(e.target.value)} required />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Nomor Rekening Tujuan *</label>
+                    <input type="text" className="form-input" placeholder="Nomor rekening anggota" value={noRekeningTujuan} onChange={(e) => setNoRekeningTujuan(e.target.value)} required />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Keterangan Pencairan (Opsional)</label>
+                    <textarea className="form-textarea" value={keteranganPencairan} onChange={(e) => setKeteranganPencairan(e.target.value)} placeholder="Catatan pencairan dana..."></textarea>
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Bukti Transfer / Pembayaran * (Wajib, JPG/PNG/PDF, Maks. 5MB)</label>
+                    <input
+                      type="file"
+                      ref={buktiInputRef}
+                      accept="image/png, image/jpeg, image/jpg, application/pdf"
+                      onChange={handleBuktiChange}
+                      style={{ display: 'none' }}
+                    />
+                    {buktiFile ? (
+                      <div style={{ border: '1.5px solid var(--border-color)', borderRadius: 8, padding: 16, background: '#fff', textAlign: 'center' }}>
+                        {buktiPreview ? (
+                          <img src={buktiPreview} alt="Preview Bukti Transfer" style={{ maxHeight: 160, maxWidth: '100%', objectFit: 'contain', marginBottom: 12, borderRadius: 4 }} />
+                        ) : (
+                          <div style={{ padding: '16px 0', fontWeight: 500, color: 'var(--text-primary)' }}>
+                            File: {buktiFile.name} ({(buktiFile.size / 1024).toFixed(1)} KB)
+                          </div>
+                        )}
+                        <div className="flex justify-center gap-8">
+                          <button
+                            type="button"
+                            onClick={() => buktiInputRef.current?.click()}
+                            className="btn btn-secondary btn-sm flex items-center gap-4"
+                          >
+                            <HiOutlineUpload /> Ganti File
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setBuktiFile(null); setBuktiPreview(null); }}
+                            className="btn btn-danger btn-sm flex items-center gap-4"
+                          >
+                            <HiOutlineTrash /> Hapus
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        onClick={() => buktiInputRef.current?.click()}
+                        style={{
+                          border: '2px dashed var(--border-color)',
+                          borderRadius: 8,
+                          padding: 24,
+                          textAlign: 'center',
+                          cursor: 'pointer',
+                          background: 'var(--bg-card)'
+                        }}
+                      >
+                        <HiOutlineUpload size={32} style={{ color: 'var(--primary)', marginBottom: 8 }} />
+                        <div style={{ fontWeight: 500, fontSize: 14, color: 'var(--text-primary)' }}>Klik untuk upload bukti transfer</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>Format JPG, PNG, atau PDF (Wajib diunggah)</div>
+                      </div>
+                    )}
+                  </div>
+                  <button type="button" onClick={handleCairkan} className="btn btn-primary btn-lg btn-block" disabled={actionLoading}>
+                    {actionLoading ? <span className="spinner spinner-sm"></span> : 'Cairkan Dana & Bentuk Jadwal Angsuran'}
+                  </button>
+                </div>
+              )}
+
+              {/* Ketua Actions: Status 'ditinjau' -> Setujui / Tolak */}
+              {user?.role === 'ketua' && pinjaman.status === 'ditinjau' && (
+                <div className="card" style={{ marginBottom: 16, borderColor: 'var(--primary-300, #93c5fd)' }}>
+                  <h4 style={{ color: 'var(--text-primary)', marginBottom: 16 }}>Persetujuan & Tanda Tangan Ketua</h4>
+                  <div className="form-group">
+                    <label className="form-label">Catatan Ketua (Wajib diisi jika menolak)</label>
+                    <textarea className="form-textarea" value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Catatan persetujuan atau alasan penolakan..."></textarea>
+                  </div>
+
+                  {/* SIGNATURE METHOD TABS */}
+                  <div className="form-group" style={{ marginBottom: 16 }}>
+                    <div className="flex justify-between items-center mb-8">
+                      <label className="form-label" style={{ margin: 0 }}>Tanda Tangan Digital Ketua *</label>
+                      <div className="flex gap-6">
+                        <button
+                          type="button"
+                          onClick={() => setSigMode('draw')}
+                          className={`btn btn-xs ${sigMode === 'draw' ? 'btn-primary' : 'btn-secondary'} flex items-center gap-4`}
+                        >
+                          <HiOutlinePencil size={12} /> Gores TTD
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSigMode('upload')}
+                          className={`btn btn-xs ${sigMode === 'upload' ? 'btn-primary' : 'btn-secondary'} flex items-center gap-4`}
+                        >
+                          <HiOutlineUpload size={12} /> Upload File TTD
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* MODE 1: DRAW SIGNATURE */}
+                    {sigMode === 'draw' && (
+                      <div>
+                        <div className="flex justify-end mb-4">
+                          <button
+                            type="button"
+                            onClick={() => sigCanvas.current?.clear()}
+                            style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 12 }}
+                          >
+                            Bersihkan Kanvas
+                          </button>
+                        </div>
+                        <div style={{ border: '1.5px solid var(--border-color)', borderRadius: 8, background: '#fff', overflow: 'hidden' }}>
+                          <SignaturePad ref={sigCanvas} canvasProps={{ width: 440, height: 160, className: 'sigCanvas' }} />
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                          * Goreskan tanda tangan Anda pada kotak di atas sebagai bukti persetujuan resmi.
+                        </div>
+                      </div>
+                    )}
+
+                    {/* MODE 2: UPLOAD SIGNATURE */}
+                    {sigMode === 'upload' && (
+                      <div>
+                        <input
+                          type="file"
+                          ref={fileInputRef}
+                          accept="image/png, image/jpeg, image/jpg"
+                          onChange={handleSignatureFileUpload}
+                          style={{ display: 'none' }}
+                        />
+                        {uploadedSig ? (
+                          <div style={{ border: '1.5px solid var(--border-color)', borderRadius: 8, padding: 16, background: '#fff', textAlign: 'center' }}>
+                            <img src={uploadedSig} alt="Preview TTD" style={{ maxHeight: 120, maxWidth: '100%', objectFit: 'contain', marginBottom: 12 }} />
+                            <div className="flex justify-center gap-8">
+                              <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                className="btn btn-secondary btn-sm flex items-center gap-4"
+                              >
+                                <HiOutlineUpload /> Ganti File
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setUploadedSig(null)}
+                                className="btn btn-danger btn-sm flex items-center gap-4"
+                              >
+                                <HiOutlineTrash /> Hapus
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            onClick={() => fileInputRef.current?.click()}
+                            style={{
+                              border: '2px dashed var(--border-color)',
+                              borderRadius: 8,
+                              padding: 24,
+                              textAlign: 'center',
+                              cursor: 'pointer',
+                              background: 'var(--bg-card)'
+                            }}
+                          >
+                            <HiOutlineUpload size={32} style={{ color: 'var(--primary)', marginBottom: 8 }} />
+                            <div style={{ fontWeight: 500, fontSize: 14, color: 'var(--text-primary)' }}>Klik untuk upload gambar tanda tangan</div>
+                            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>Format PNG atau JPG transparan (Maks. 2MB)</div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex gap-12 mt-16">
+                    <button type="button" onClick={() => handleKetuaDecision('approve')} className="btn btn-primary" disabled={actionLoading}>
+                      {actionLoading ? <span className="spinner spinner-sm"></span> : 'Setujui & Tandatangani Pinjaman'}
+                    </button>
+                    <button type="button" onClick={() => handleKetuaDecision('reject')} className="btn btn-danger" disabled={actionLoading}>
+                      Tolak Pengajuan
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: PREVIEW FORMULIR FISIK (TEMPLATE RESMI KPRI) */}
+      {activeTab === 'formulir' && (
+        <div className="screen-only">
+          <div className="flex justify-between items-center mb-16">
+            <div>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>Formulir Permohonan Pinjaman (Format Cetak KPRI)</h3>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
+                Template resmi Koperasi Pegawai Negeri Fakultas Teknik Universitas Andalas
+              </p>
+            </div>
+            <button 
+              type="button" 
+              onClick={handlePrint} 
+              className="btn btn-primary flex items-center gap-6"
+            >
+              <HiOutlinePrinter size={18} /> Cetak Dokumen
+            </button>
+          </div>
+
+          <FormulirPinjamanPrintable
+            pinjaman={pinjaman}
+            signatureKetuaPreview={currentTtdKetuaPreview}
+            ketuaNamePreview={activeKetuaNamePreview}
+            ketuaNipPreview={activeKetuaNipPreview}
+            mode="screen-preview"
+          />
+        </div>
+      )}
+
+      {/* JADWAL ANGSURAN TABLE (TAB 1) */}
+      {activeTab === 'ringkasan' && angsuranList.length > 0 && (
+        <div className="card mt-24 screen-only">
+          <div className="card-header flex justify-between items-center">
+            <h3 className="card-title">Jadwal & Riwayat Angsuran Bulanan</h3>
+            <span className="badge badge-secondary">{angsuranList.length} Bulan Angsuran</span>
+          </div>
           <div className="table-container">
             <table>
               <thead>
-                <tr><th>Ke-</th><th>Pokok</th><th>Jasa</th><th>Total</th><th>Jatuh Tempo</th><th>Status</th></tr>
+                <tr>
+                  <th style={{ width: 50, textAlign: 'center' }}>Ke-</th>
+                  <th>Jatuh Tempo</th>
+                  <th>Pokok</th>
+                  <th>Jasa (0,8%)</th>
+                  <th>Total Tagihan</th>
+                  <th>Jumlah Dibayar</th>
+                  <th>Sisa Tagihan</th>
+                  <th>Status</th>
+                  <th>Tanggal Bayar</th>
+                  <th>Histori Transaksi & Keterangan</th>
+                  {user?.role === 'bendahara' && <th style={{ textAlign: 'center', minWidth: 120 }}>Aksi</th>}
+                </tr>
               </thead>
               <tbody>
-                {pinjaman.angsuran?.map((a) => (
-                  <tr key={a.id}>
-                    <td>{a.angsuran_ke}</td>
-                    <td>{formatRupiah(a.jumlah_pokok)}</td>
-                    <td>{formatRupiah(a.jumlah_jasa)}</td>
-                    <td>{formatRupiah(a.total_angsuran)}</td>
-                    <td>{new Date(a.jatuh_tempo).toLocaleDateString('id-ID')}</td>
-                    <td>
-                      <span className={`badge ${a.status === 'lunas' ? 'badge-success' : a.status === 'terlambat' ? 'badge-danger' : 'badge-warning'}`}>
-                        {a.status === 'lunas' ? 'Lunas' : a.status === 'terlambat' ? 'Terlambat' : 'Belum Bayar'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {angsuranList.map((a) => {
+                  const isLunas = a.status === 'lunas';
+                  const total = parseFloat(String(a.total_angsuran || 0));
+                  const dibayar = parseFloat(String(a.jumlah_dibayar || 0));
+                  const sisa = Math.max(0, total - dibayar);
+                  const txList = a.transaksi || [];
+
+                  return (
+                    <tr key={a.angsuran_id || a.id || a.angsuran_ke}>
+                      <td style={{ textAlign: 'center', fontWeight: 600 }}>{a.angsuran_ke}</td>
+                      <td>{a.jatuh_tempo ? new Date(a.jatuh_tempo).toLocaleDateString('id-ID') : '-'}</td>
+                      <td>{formatRupiah(a.jumlah_pokok)}</td>
+                      <td>{formatRupiah(a.jumlah_jasa)}</td>
+                      <td style={{ fontWeight: 600 }}>{formatRupiah(total)}</td>
+                      <td style={{ color: dibayar > 0 ? 'var(--success)' : 'inherit', fontWeight: dibayar > 0 ? 500 : 'normal' }}>
+                        {dibayar > 0 ? formatRupiah(dibayar) : '-'}
+                      </td>
+                      <td style={{ color: sisa > 0 ? 'var(--danger)' : 'var(--text-muted)', fontWeight: sisa > 0 ? 600 : 'normal' }}>
+                        {sisa > 0 ? formatRupiah(sisa) : 'Rp 0'}
+                      </td>
+                      <td>
+                        <span className={`badge ${a.status === 'lunas' ? 'badge-success' : a.status === 'terlambat' ? 'badge-danger' : a.status === 'sebagian' ? 'badge-info' : 'badge-warning'}`}>
+                          {a.status === 'lunas' ? 'Lunas' : a.status === 'terlambat' ? 'Terlambat' : a.status === 'sebagian' ? 'Sebagian' : 'Belum Bayar'}
+                        </span>
+                      </td>
+                      <td>{a.tanggal_bayar ? new Date(a.tanggal_bayar).toLocaleDateString('id-ID') : '-'}</td>
+                      <td style={{ maxWidth: 320 }}>
+                        {txList.length > 0 ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {txList.map((tx, txIdx) => {
+                              const isSettled = tx.status === 'settlement';
+                              const isPending = tx.status === 'pending';
+                              const isFailed = ['expire', 'failure', 'cancel', 'deny'].includes(tx.status);
+                              const txDate = tx.paid_at ? new Date(tx.paid_at).toLocaleDateString('id-ID') : (tx.created_at ? new Date(tx.created_at).toLocaleDateString('id-ID') : '-');
+
+                              return (
+                                <div 
+                                  key={tx.transaksi_id || txIdx}
+                                  style={{
+                                    border: '1px solid var(--border-color)',
+                                    borderRadius: 6,
+                                    padding: '6px 8px',
+                                    background: isSettled ? 'rgba(34,197,94,0.04)' : isFailed ? 'rgba(239,68,68,0.04)' : 'var(--bg-secondary)',
+                                    fontSize: 12
+                                  }}
+                                >
+                                  <div className="flex justify-between items-center">
+                                    <span style={{ fontWeight: 600, color: isSettled ? 'var(--success)' : 'inherit' }}>
+                                      {formatRupiah(tx.jumlah)}
+                                    </span>
+                                    <span className={`badge ${isSettled ? 'badge-success' : isPending ? 'badge-warning' : 'badge-danger'}`} style={{ fontSize: 10, padding: '1px 5px' }}>
+                                      {isSettled ? 'Settlement' : isPending ? 'Pending' : tx.status}
+                                    </span>
+                                  </div>
+                                  <div style={{ color: 'var(--text-secondary)', fontSize: 11, marginTop: 2 }}>
+                                    {getPaymentTypeLabel(tx.payment_type)} • {txDate}
+                                  </div>
+                                  {tx.user?.nama_lengkap && (
+                                    <div style={{ color: 'var(--text-muted)', fontSize: 10 }}>
+                                      Oleh: {tx.user.nama_lengkap}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                            {a.keterangan || (isLunas ? 'Lunas melalui potongan gaji' : '-')}
+                          </div>
+                        )}
+                      </td>
+                      {user?.role === 'bendahara' && (
+                        <td style={{ textAlign: 'center' }}>
+                          {!isLunas && (
+                            <button
+                              type="button"
+                              onClick={() => openPayModal(a)}
+                              className="btn btn-primary btn-xs flex items-center gap-4"
+                              style={{ margin: '0 auto' }}
+                              title="Catat Pembayaran Angsuran"
+                            >
+                              <HiOutlineCash /> Catat Bayar
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </div>
       )}
+
+      {/* MODAL CATAT PEMBAYARAN (BENDAHARA) */}
+      {payModalAngsuran && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 9999, backdropFilter: 'blur(4px)', padding: 16 }}>
+          <div style={{ background: 'var(--bg-card)', borderRadius: 12, padding: 24, maxWidth: 500, width: '100%', boxShadow: 'var(--shadow-modal)', maxHeight: '90vh', overflowY: 'auto' }}>
+            <div className="flex justify-between items-center mb-16" style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: 12 }}>
+              <div className="flex items-center gap-8">
+                <div style={{ background: 'rgba(34,197,94,0.1)', color: 'var(--success)', padding: 8, borderRadius: 8, display: 'flex' }}>
+                  <HiOutlineCash size={22} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>Catat Pembayaran Angsuran</h3>
+                  <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>Pencatatan hasil potongan gaji atau pembayaran langsung</p>
+                </div>
+              </div>
+              <button 
+                type="button" 
+                onClick={() => setPayModalAngsuran(null)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
+              >
+                <HiOutlineX size={20} />
+              </button>
+            </div>
+
+            {/* RINGKASAN TAGIHAN */}
+            <div style={{ background: 'var(--bg-secondary)', padding: '12px 14px', borderRadius: 8, marginBottom: 16, border: '1px solid var(--border-color)' }}>
+              <div className="flex justify-between" style={{ fontSize: 13, padding: '3px 0' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Anggota:</span>
+                <span style={{ fontWeight: 600 }}>{pinjaman.anggota?.nama_lengkap || '-'}</span>
+              </div>
+              <div className="flex justify-between" style={{ fontSize: 13, padding: '3px 0' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Pinjaman & Angsuran:</span>
+                <span style={{ fontWeight: 500 }}>{pinjaman.nomor_pinjaman} (Ke-{payModalAngsuran.angsuran_ke})</span>
+              </div>
+              <div className="flex justify-between" style={{ fontSize: 13, padding: '3px 0' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Total Tagihan:</span>
+                <span style={{ fontWeight: 600 }}>{formatRupiah(payModalAngsuran.total_angsuran)}</span>
+              </div>
+              <div className="flex justify-between" style={{ fontSize: 13, padding: '3px 0' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Sudah Dibayar:</span>
+                <span style={{ color: 'var(--success)', fontWeight: 500 }}>{formatRupiah(payModalAngsuran.jumlah_dibayar || 0)}</span>
+              </div>
+              <div className="flex justify-between" style={{ fontSize: 13, padding: '3px 0', borderTop: '1px solid var(--border-color)', marginTop: 4, paddingTop: 6 }}>
+                <span style={{ color: 'var(--danger)', fontWeight: 600 }}>Sisa Tagihan Saat Ini:</span>
+                <span style={{ color: 'var(--danger)', fontWeight: 700 }}>
+                  {formatRupiah(Math.max(0, parseFloat(String(payModalAngsuran.total_angsuran)) - parseFloat(String(payModalAngsuran.jumlah_dibayar || 0))))}
+                </span>
+              </div>
+            </div>
+
+            <form onSubmit={handlePaySubmit}>
+              {/* METODE PEMBAYARAN */}
+              <div className="form-group mb-12">
+                <label className="form-label">Metode Pembayaran *</label>
+                <select 
+                  className="form-select" 
+                  value={payType} 
+                  onChange={(e) => setPayType(e.target.value as any)}
+                  required
+                >
+                  <option value="potongan_gaji">Potongan Gaji (Dicatat dari Payroll Instansi)</option>
+                  <option value="manual_tunai">Pembayaran Langsung (Setoran Tunai)</option>
+                  <option value="transfer_manual">Transfer Manual (Bank Koperasi)</option>
+                </select>
+              </div>
+
+              {/* JUMLAH PEMBAYARAN */}
+              <div className="form-group mb-12">
+                <div className="flex justify-between items-center mb-4">
+                  <label className="form-label" style={{ margin: 0 }}>Jumlah Pembayaran (Rp) *</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sisa = Math.max(0, parseFloat(String(payModalAngsuran.total_angsuran)) - parseFloat(String(payModalAngsuran.jumlah_dibayar || 0)));
+                      setPayAmount(sisa);
+                    }}
+                    style={{ background: 'none', border: 'none', color: 'var(--primary-600)', fontSize: 12, cursor: 'pointer', fontWeight: 500 }}
+                  >
+                    Bayar Penuh Sisa
+                  </button>
+                </div>
+                <input 
+                  type="number" 
+                  className="form-input" 
+                  value={payAmount} 
+                  onChange={(e) => setPayAmount(e.target.value === '' ? '' : parseFloat(e.target.value))}
+                  min={1}
+                  max={Math.max(0, parseFloat(String(payModalAngsuran.total_angsuran)) - parseFloat(String(payModalAngsuran.jumlah_dibayar || 0)))}
+                  placeholder="Masukkan nominal..."
+                  required
+                />
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                  * Anda dapat memasukkan nominal sebagian/parsial jika anggota mencicil.
+                </div>
+              </div>
+
+              {/* TANGGAL PEMBAYARAN */}
+              <div className="form-group mb-12">
+                <label className="form-label">Tanggal Pembayaran *</label>
+                <input 
+                  type="date" 
+                  className="form-input" 
+                  value={payDate} 
+                  onChange={(e) => setPayDate(e.target.value)}
+                  required
+                />
+              </div>
+
+              {/* KETERANGAN OPSIONAL */}
+              <div className="form-group mb-16">
+                <label className="form-label">Keterangan / Catatan (Opsional)</label>
+                <input 
+                  type="text" 
+                  className="form-input" 
+                  value={payKeterangan} 
+                  onChange={(e) => setPayKeterangan(e.target.value)}
+                  placeholder={`Contoh: Pembayaran melalui ${payType === 'potongan_gaji' ? 'potongan gaji' : payType.replace(/_/g, ' ')}`}
+                />
+              </div>
+
+              <div className="flex justify-end gap-10 mt-20" style={{ borderTop: '1px solid var(--border-color)', paddingTop: 14 }}>
+                <button 
+                  type="button" 
+                  onClick={() => setPayModalAngsuran(null)} 
+                  className="btn btn-secondary"
+                  disabled={submittingPay}
+                >
+                  Batal
+                </button>
+                <button 
+                  type="submit" 
+                  className="btn btn-primary flex items-center gap-6"
+                  disabled={submittingPay}
+                >
+                  {submittingPay ? <span className="spinner spinner-sm"></span> : <HiOutlineCheckCircle size={16} />}
+                  {submittingPay ? 'Menyimpan...' : 'Catat Pembayaran'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* INVISIBLE PRINT-ONLY ELEMENT (FIRED ON WINDOW.PRINT) */}
+      <FormulirPinjamanPrintable
+        pinjaman={pinjaman}
+        signatureKetuaPreview={currentTtdKetuaPreview}
+        ketuaNamePreview={activeKetuaNamePreview}
+        ketuaNipPreview={activeKetuaNipPreview}
+        mode="print-only"
+      />
     </div>
   );
 };
 
 export default DetailPinjamanPage;
+
+

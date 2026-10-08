@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
-import { HiOutlineCog, HiOutlineUserCircle, HiX } from 'react-icons/hi';
+import { HiOutlineCog, HiOutlineUserCircle, HiX, HiOutlineKey, HiOutlineEye, HiOutlineEyeOff } from 'react-icons/hi';
 
 export interface SettingItem {
   kunci: string;
@@ -9,23 +9,14 @@ export interface SettingItem {
   deskripsi?: string;
 }
 
-export interface KetuaAnggota {
-  nama_lengkap?: string;
-  nip_nik?: string;
-  no_telepon?: string;
-  tempat_lahir?: string;
-  tanggal_lahir?: string;
-  pangkat_golongan?: string;
-  unit_kerja?: string;
-  alamat?: string;
-}
-
 export interface AkunKetua {
   id: number | string;
+  user_id?: number | string;
   email: string;
+  nama_lengkap?: string;
+  no_hp?: string;
   is_active: boolean;
   created_at: string;
-  anggota?: KetuaAnggota;
 }
 
 const PengaturanPage = () => {
@@ -34,10 +25,18 @@ const PengaturanPage = () => {
   const [ketua, setKetua] = useState<AkunKetua[]>([]);
   const [loading, setLoading] = useState(true);
   const [ketuaForm, setKetuaForm] = useState({ 
-    email: '', password: '', nip_nik: '', nama_lengkap: '', tempat_lahir: '', tanggal_lahir: '', pangkat_golongan: '', unit_kerja: '', alamat: '', no_telepon: '' 
+    nama_lengkap: '', email: '', password: '', no_telepon: '' 
   });
   const [detailModal, setDetailModal] = useState(false);
   const [selectedKetua, setSelectedKetua] = useState<AkunKetua | null>(null);
+
+  // Reset password states
+  const [resetModal, setResetModal] = useState(false);
+  const [resetPassword, setResetPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
 
   const formatRupiah = (n: string | number) => new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0 }).format(Number(n) || 0).replace(/,/g, '.');
   const parseRupiah = (str: string) => String(str).replace(/\./g, '');
@@ -81,13 +80,17 @@ const PengaturanPage = () => {
 
   const createKetua = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!ketuaForm.password || ketuaForm.password.length < 6) {
+      toast.error('Password minimal 6 karakter.');
+      return;
+    }
     try {
       await api.post('/pengaturan/ketua', ketuaForm);
       toast.success('Akun Ketua berhasil dibuat');
-      setKetuaForm({ email: '', password: '', nip_nik: '', nama_lengkap: '', tempat_lahir: '', tanggal_lahir: '', pangkat_golongan: '', unit_kerja: '', alamat: '', no_telepon: '' });
+      setKetuaForm({ nama_lengkap: '', email: '', password: '', no_telepon: '' });
       fetchData();
     } catch (err: any) { 
-      toast.error(err.response?.data?.message || 'Gagal'); 
+      toast.error(err.response?.data?.message || 'Gagal membuat akun Ketua'); 
     }
   };
 
@@ -100,6 +103,43 @@ const PengaturanPage = () => {
       fetchData();
     } catch (err) { 
       toast.error('Gagal menonaktifkan akun'); 
+    }
+  };
+
+  const openResetModal = (k: AkunKetua) => {
+    setSelectedKetua(k);
+    setResetPassword('');
+    setConfirmPassword('');
+    setShowResetPassword(false);
+    setShowConfirmPassword(false);
+    setResetModal(true);
+  };
+
+  const handleResetPassword = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!selectedKetua) return;
+    if (!resetPassword || resetPassword.length < 6) {
+      toast.error('Password minimal 6 karakter.');
+      return;
+    }
+    if (resetPassword !== confirmPassword) {
+      toast.error('Konfirmasi password tidak cocok.');
+      return;
+    }
+
+    setResetLoading(true);
+    try {
+      const ketuaId = selectedKetua.user_id || selectedKetua.id;
+      await api.put(`/pengaturan/ketua/${ketuaId}`, { password: resetPassword });
+      toast.success('Password akun Ketua berhasil direset.');
+      setResetModal(false);
+      setResetPassword('');
+      setConfirmPassword('');
+      fetchData();
+    } catch (err: any) { 
+      toast.error(err.response?.data?.message || 'Gagal mereset password Ketua'); 
+    } finally { 
+      setResetLoading(false); 
     }
   };
 
@@ -148,47 +188,47 @@ const PengaturanPage = () => {
             <form onSubmit={createKetua} style={{ padding: '0 16px' }}>
               <div className="grid grid-2" style={{ gap: 16 }}>
                 <div className="form-group">
-                  <label className="form-label">Nama Lengkap</label>
-                  <input type="text" className="form-input" required value={ketuaForm.nama_lengkap} onChange={e => setKetuaForm({...ketuaForm, nama_lengkap: e.target.value})} />
+                  <label className="form-label">Nama Lengkap *</label>
+                  <input type="text" className="form-input" required value={ketuaForm.nama_lengkap} onChange={e => setKetuaForm({...ketuaForm, nama_lengkap: e.target.value})} placeholder="Nama lengkap Ketua" />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">NIP / NIK</label>
-                  <input type="text" className="form-input" required value={ketuaForm.nip_nik} onChange={e => setKetuaForm({...ketuaForm, nip_nik: e.target.value})} />
+                  <label className="form-label">Email *</label>
+                  <input type="email" className="form-input" required value={ketuaForm.email} onChange={e => setKetuaForm({...ketuaForm, email: e.target.value})} placeholder="email@contoh.com" />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Email</label>
-                  <input type="email" className="form-input" required value={ketuaForm.email} onChange={e => setKetuaForm({...ketuaForm, email: e.target.value})} />
+                  <label className="form-label">Password *</label>
+                  <input 
+                    type="password" 
+                    className="form-input" 
+                    required 
+                    minLength={6}
+                    value={ketuaForm.password} 
+                    onChange={e => setKetuaForm({...ketuaForm, password: e.target.value})} 
+                    placeholder="Minimal 6 karakter" 
+                  />
+                  {ketuaForm.password.length > 0 && ketuaForm.password.length < 6 ? (
+                    <small style={{ color: 'var(--danger-color, #ef4444)', fontSize: '12px', marginTop: '4px', display: 'block' }}>
+                      Password minimal 6 karakter.
+                    </small>
+                  ) : (
+                    <small style={{ color: 'var(--text-muted)', fontSize: '12px', marginTop: '4px', display: 'block' }}>
+                      Minimal 6 karakter
+                    </small>
+                  )}
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Password</label>
-                  <input type="password" className="form-input" required value={ketuaForm.password} onChange={e => setKetuaForm({...ketuaForm, password: e.target.value})} />
+                  <label className="form-label">No Telepon / WhatsApp</label>
+                  <input type="text" className="form-input" value={ketuaForm.no_telepon} onChange={e => setKetuaForm({...ketuaForm, no_telepon: e.target.value})} placeholder="08xxxxxxxxxx" />
                 </div>
-                <div className="form-group">
-                  <label className="form-label">Tempat Lahir</label>
-                  <input type="text" className="form-input" value={ketuaForm.tempat_lahir} onChange={e => setKetuaForm({...ketuaForm, tempat_lahir: e.target.value})} />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Tanggal Lahir</label>
-                  <input type="date" className="form-input" value={ketuaForm.tanggal_lahir} onChange={e => setKetuaForm({...ketuaForm, tanggal_lahir: e.target.value})} />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Pangkat / Golongan</label>
-                  <input type="text" className="form-input" value={ketuaForm.pangkat_golongan} onChange={e => setKetuaForm({...ketuaForm, pangkat_golongan: e.target.value})} />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Unit Kerja</label>
-                  <input type="text" className="form-input" value={ketuaForm.unit_kerja} onChange={e => setKetuaForm({...ketuaForm, unit_kerja: e.target.value})} />
-                </div>
-                <div className="form-group" style={{ gridColumn: 'span 2' }}>
-                  <label className="form-label">Alamat Lengkap</label>
-                  <textarea className="form-input" rows={2} value={ketuaForm.alamat} onChange={e => setKetuaForm({...ketuaForm, alamat: e.target.value})}></textarea>
-                </div>
-                <div className="form-group">
-                  <label className="form-label">No Telepon</label>
-                  <input type="text" className="form-input" value={ketuaForm.no_telepon} onChange={e => setKetuaForm({...ketuaForm, no_telepon: e.target.value})} />
-                </div>
-                <div className="form-group flex items-end">
-                  <button type="submit" className="btn btn-primary" style={{ width: '100%', height: 42 }}>Buat Akun</button>
+                <div className="form-group flex items-end" style={{ gridColumn: 'span 2' }}>
+                  <button 
+                    type="submit" 
+                    className="btn btn-primary" 
+                    disabled={!ketuaForm.nama_lengkap || !ketuaForm.email || ketuaForm.password.length < 6}
+                    style={{ width: '100%', height: 42 }}
+                  >
+                    Buat Akun Ketua
+                  </button>
                 </div>
               </div>
             </form>
@@ -197,59 +237,74 @@ const PengaturanPage = () => {
             <div className="card-header"><h3 className="card-title">Daftar Akun Ketua</h3></div>
             <div className="table-container">
               <table>
-                <thead><tr><th style={{width: 50, textAlign:'center'}}>No</th><th>Email</th><th>Status</th><th>Dibuat</th><th>Aksi</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th style={{width: 50, textAlign:'center'}}>No</th>
+                    <th>Nama Lengkap</th>
+                    <th>Email</th>
+                    <th>No Telepon</th>
+                    <th>Status</th>
+                    <th>Dibuat</th>
+                    <th style={{textAlign: 'center'}}>Aksi</th>
+                  </tr>
+                </thead>
                 <tbody>
-                  {ketua.map((k, idx) => (
-                    <tr key={k.id} onClick={() => { setSelectedKetua(k); setDetailModal(true); }} style={{ cursor: 'pointer' }} className="hover-row">
-                      <td style={{textAlign: 'center'}}>{idx + 1}</td>
-                      <td>{k.email}</td>
-                      <td><span className={`badge ${k.is_active ? 'badge-success' : 'badge-danger'}`}>{k.is_active ? 'Aktif' : 'Nonaktif'}</span></td>
-                      <td>{new Date(k.created_at).toLocaleDateString('id-ID')}</td>
-                      <td><button className="btn btn-sm btn-secondary" onClick={(e) => { e.stopPropagation(); setSelectedKetua(k); setDetailModal(true); }}>Detail</button></td>
+                  {ketua.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>Belum ada akun Ketua.</td>
                     </tr>
-                  ))}
+                  ) : (
+                    ketua.map((k, idx) => (
+                      <tr key={k.user_id || k.id} onClick={() => { setSelectedKetua(k); setDetailModal(true); }} style={{ cursor: 'pointer' }} className="hover-row">
+                        <td style={{textAlign: 'center'}}>{idx + 1}</td>
+                        <td style={{fontWeight: 600, color: 'var(--text-primary)'}}>{k.nama_lengkap || '-'}</td>
+                        <td>{k.email}</td>
+                        <td>{k.no_hp || '-'}</td>
+                        <td><span className={`badge ${k.is_active ? 'badge-success' : 'badge-danger'}`}>{k.is_active ? 'Aktif' : 'Nonaktif'}</span></td>
+                        <td>{new Date(k.created_at).toLocaleDateString('id-ID')}</td>
+                        <td style={{textAlign: 'center'}}>
+                          <button 
+                            className="btn btn-sm btn-secondary" 
+                            onClick={(e) => { 
+                              e.stopPropagation(); 
+                              setSelectedKetua(k); 
+                              setDetailModal(true); 
+                            }}
+                          >
+                            Detail
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
         </>
       )}
+
+      {/* Detail Akun Ketua Modal */}
       {detailModal && selectedKetua && (
         <div className="modal-backdrop" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div className="card" style={{ width: 500, padding: 0, overflow: 'hidden' }}>
+          <div className="card" style={{ width: 480, padding: 0, overflow: 'hidden' }}>
             <div className="flex justify-between items-center" style={{ padding: '20px 24px', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)' }}>
               <h3 className="card-title" style={{ margin: 0, fontSize: '1.125rem' }}>Detail Akun Ketua</h3>
               <button onClick={() => setDetailModal(false)} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer' }}><HiX /></button>
             </div>
             <div style={{ padding: '24px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-                <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                <div style={{ gridColumn: 'span 2', background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
                   <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>Nama Lengkap</p>
-                  <p style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.95rem' }}>{selectedKetua.anggota?.nama_lengkap || '-'}</p>
-                </div>
-                <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
-                  <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>NIP/NIK</p>
-                  <p style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.95rem' }}>{selectedKetua.anggota?.nip_nik || '-'}</p>
+                  <p style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '1rem' }}>{selectedKetua.nama_lengkap || '-'}</p>
                 </div>
                 <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
                   <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>Email</p>
                   <p style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.95rem' }}>{selectedKetua.email}</p>
                 </div>
                 <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
-                  <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>No Telepon</p>
-                  <p style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.95rem' }}>{selectedKetua.anggota?.no_telepon || '-'}</p>
-                </div>
-                <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
-                  <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>Tempat, Tgl Lahir</p>
-                  <p style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.95rem' }}>{selectedKetua.anggota?.tempat_lahir || '-'}, {selectedKetua.anggota?.tanggal_lahir ? new Date(selectedKetua.anggota.tanggal_lahir).toLocaleDateString('id-ID') : '-'}</p>
-                </div>
-                <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
-                  <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>Pangkat / Golongan</p>
-                  <p style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.95rem' }}>{selectedKetua.anggota?.pangkat_golongan || '-'}</p>
-                </div>
-                <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
-                  <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>Unit Kerja</p>
-                  <p style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.95rem' }}>{selectedKetua.anggota?.unit_kerja || '-'}</p>
+                  <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>No Telepon / HP</p>
+                  <p style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.95rem' }}>{selectedKetua.no_hp || '-'}</p>
                 </div>
                 <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                   <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>Status Akun</p>
@@ -257,18 +312,154 @@ const PengaturanPage = () => {
                     <span className={`badge ${selectedKetua.is_active ? 'badge-success' : 'badge-danger'}`}>{selectedKetua.is_active ? 'Aktif' : 'Nonaktif'}</span>
                   </div>
                 </div>
-                <div style={{ gridColumn: 'span 2', background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
-                  <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>Alamat Lengkap</p>
-                  <p style={{ fontWeight: 500, color: 'var(--text-primary)', fontSize: '0.95rem', lineHeight: '1.5' }}>{selectedKetua.anggota?.alamat || '-'}</p>
+                <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                  <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>Tanggal Dibuat</p>
+                  <p style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.95rem' }}>{new Date(selectedKetua.created_at).toLocaleDateString('id-ID')}</p>
                 </div>
               </div>
-              <div className="flex justify-between items-center" style={{ marginTop: 24, paddingTop: 20, borderTop: '1px solid var(--border-color)' }}>
-                {selectedKetua.is_active ? (
-                  <button type="button" className="btn btn-danger" onClick={() => handleDeactivateKetua(selectedKetua.id)}>Nonaktifkan</button>
-                ) : <div />}
-                <button type="button" className="btn btn-secondary" onClick={() => setDetailModal(false)}>Tutup</button>
+              <div className="flex justify-between items-center" style={{ marginTop: 24, paddingTop: 20, borderTop: '1px solid var(--border-color)', gap: 8 }}>
+                <div className="flex gap-8" style={{ flexWrap: 'wrap' }}>
+                  <button 
+                    type="button" 
+                    className="btn btn-primary"
+                    onClick={() => openResetModal(selectedKetua)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  >
+                    <HiOutlineKey /> Reset Password
+                  </button>
+                  {selectedKetua.is_active && (
+                    <button type="button" className="btn btn-danger" onClick={() => handleDeactivateKetua(selectedKetua.user_id || selectedKetua.id)}>
+                      Nonaktifkan Akun
+                    </button>
+                  )}
+                </div>
+                <button type="button" className="btn btn-secondary" onClick={() => setDetailModal(false)}>
+                  Tutup
+                </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Reset Password Ketua */}
+      {resetModal && selectedKetua && (
+        <div className="modal-backdrop" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', zIndex: 110, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div className="card" style={{ width: 480, maxWidth: '100%', padding: 0, overflow: 'hidden' }}>
+            <div className="flex justify-between items-center" style={{ padding: '20px 24px', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)' }}>
+              <h3 className="card-title" style={{ margin: 0, fontSize: '1.125rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <HiOutlineKey style={{ color: 'var(--accent-primary)' }} /> Reset Password Ketua
+              </h3>
+              <button 
+                type="button" 
+                onClick={() => { setResetModal(false); setResetPassword(''); setConfirmPassword(''); }} 
+                style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: 'var(--text-muted)' }}
+              >
+                <HiX />
+              </button>
+            </div>
+
+            <form onSubmit={handleResetPassword} style={{ padding: '24px' }}>
+              <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px', marginBottom: 20, border: '1px solid var(--border-color)' }}>
+                <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>
+                  Akun Ketua yang Direset
+                </p>
+                <p style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '1rem', margin: 0 }}>
+                  {selectedKetua.nama_lengkap || 'Ketua Koperasi'}
+                </p>
+                <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>
+                  {selectedKetua.email}
+                </p>
+              </div>
+
+              <div className="form-group" style={{ marginBottom: 16 }}>
+                <label className="form-label" style={{ fontWeight: 600 }}>Password Baru *</label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showResetPassword ? 'text' : 'password'}
+                    className="form-input"
+                    style={{ paddingRight: '42px', width: '100%' }}
+                    placeholder="Masukkan password baru (min. 6 karakter)"
+                    value={resetPassword}
+                    onChange={(e) => setResetPassword(e.target.value)}
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetPassword(!showResetPassword)}
+                    style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '18px', display: 'flex', alignItems: 'center' }}
+                    aria-label={showResetPassword ? "Sembunyikan password" : "Tampilkan password"}
+                  >
+                    {showResetPassword ? <HiOutlineEyeOff /> : <HiOutlineEye />}
+                  </button>
+                </div>
+                {resetPassword.length > 0 && resetPassword.length < 6 ? (
+                  <small style={{ color: 'var(--danger-color, #ef4444)', fontSize: '12px', marginTop: '4px', display: 'block' }}>
+                    Password minimal 6 karakter.
+                  </small>
+                ) : (
+                  <small style={{ color: 'var(--text-muted)', fontSize: '12px', marginTop: '4px', display: 'block' }}>
+                    Minimal 6 karakter
+                  </small>
+                )}
+              </div>
+
+              <div className="form-group" style={{ marginBottom: 24 }}>
+                <label className="form-label" style={{ fontWeight: 600 }}>Konfirmasi Password *</label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    className="form-input"
+                    style={{ paddingRight: '42px', width: '100%' }}
+                    placeholder="Ulangi password baru"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '18px', display: 'flex', alignItems: 'center' }}
+                    aria-label={showConfirmPassword ? "Sembunyikan konfirmasi password" : "Tampilkan konfirmasi password"}
+                  >
+                    {showConfirmPassword ? <HiOutlineEyeOff /> : <HiOutlineEye />}
+                  </button>
+                </div>
+                {confirmPassword.length > 0 && confirmPassword !== resetPassword && (
+                  <small style={{ color: 'var(--danger-color, #ef4444)', fontSize: '12px', marginTop: '4px', display: 'block' }}>
+                    Konfirmasi password tidak sama dengan password baru.
+                  </small>
+                )}
+                {confirmPassword.length >= 6 && confirmPassword === resetPassword && (
+                  <small style={{ color: 'var(--success-color, #10b981)', fontSize: '12px', marginTop: '4px', display: 'block' }}>
+                    Password cocok.
+                  </small>
+                )}
+              </div>
+
+              <div className="flex justify-between items-center" style={{ paddingTop: 16, borderTop: '1px solid var(--border-color)', gap: 12 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => { setResetModal(false); setResetPassword(''); setConfirmPassword(''); }}
+                  disabled={resetLoading}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={resetLoading || resetPassword.length < 6 || resetPassword !== confirmPassword}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  {resetLoading ? <span className="spinner spinner-sm"></span> : 'Simpan Password Baru'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -277,3 +468,4 @@ const PengaturanPage = () => {
 };
 
 export default PengaturanPage;
+

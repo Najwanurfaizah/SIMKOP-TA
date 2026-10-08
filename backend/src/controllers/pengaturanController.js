@@ -49,8 +49,8 @@ exports.getAkunKetua = async (req, res) => {
 
     const ketua = await User.findAll({
       where: { role_id: roleKetua.role_id },
-      attributes: ['user_id', 'email', 'is_active', 'created_at'],
-      include: [{ model: Anggota, as: 'anggota' }]
+      attributes: ['user_id', 'email', 'nama_lengkap', 'no_hp', 'is_active', 'created_at'],
+      order: [['created_at', 'DESC']]
     });
 
     res.json({ ketua });
@@ -64,47 +64,52 @@ exports.getAkunKetua = async (req, res) => {
 exports.createAkunKetua = async (req, res) => {
   try {
     const { 
-      email, password, 
-      nip_nik, nama_lengkap, tempat_lahir, tanggal_lahir, pangkat_golongan, unit_kerja, alamat, no_telepon, no_hp 
+      email, password, nama_lengkap, no_hp, no_telepon 
     } = req.body;
 
-    const existing = await User.findOne({ where: { email } });
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const normalizedNama = String(nama_lengkap || '').trim();
+
+    if (!normalizedEmail || !password || !normalizedNama) {
+      return res.status(400).json({ message: 'Email, password, dan nama lengkap wajib diisi.' });
+    }
+
+    if (String(password).length < 6) {
+      return res.status(400).json({ message: 'Password minimal 6 karakter.' });
+    }
+
+    const existing = await User.findOne({ where: { email: normalizedEmail } });
     if (existing) {
       return res.status(400).json({ message: 'Email sudah digunakan.' });
     }
 
-    const existingNik = await Anggota.findOne({ where: { nip_nik } });
-    if (existingNik) {
-      return res.status(400).json({ message: 'NIP/NIK sudah terdaftar.' });
+    const roleKetua = await Role.findOne({ where: { nama_role: 'KETUA' } });
+    if (!roleKetua) {
+      return res.status(500).json({ message: 'Role KETUA tidak ditemukan di sistem.' });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const roleKetua = await Role.findOne({ where: { nama_role: 'KETUA' } });
 
     const ketua = await User.create({
-      email,
+      email: normalizedEmail,
       password: hashedPassword,
+      nama_lengkap: normalizedNama,
+      no_hp: no_hp || no_telepon || null,
       role_id: roleKetua.role_id,
       is_active: true
     });
 
-    await Anggota.create({
-      user_id: ketua.user_id,
-      nip_nik,
-      nama_lengkap,
-      tempat_lahir,
-      tanggal_lahir: tanggal_lahir || null,
-      pangkat_golongan,
-      unit_kerja,
-      alamat,
-      no_hp: no_hp || no_telepon, // handle both keys
-      status_kepegawaian: 'pns', // Assuming Ketua is pns
-      status_keanggotaan: 'aktif'
-    });
-
     res.status(201).json({
       message: 'Akun Ketua berhasil dibuat.',
-      ketua: { id: ketua.user_id, email: ketua.email }
+      ketua: { 
+        id: ketua.user_id, 
+        user_id: ketua.user_id, 
+        email: ketua.email, 
+        nama_lengkap: ketua.nama_lengkap,
+        no_hp: ketua.no_hp,
+        is_active: ketua.is_active,
+        created_at: ketua.created_at
+      }
     });
   } catch (error) {
     console.error('Create akun ketua error:', error);
@@ -116,9 +121,13 @@ exports.createAkunKetua = async (req, res) => {
 exports.updateAkunKetua = async (req, res) => {
   try {
     const { id } = req.params;
-    const { email, password, is_active } = req.body;
+    const { email, password, nama_lengkap, no_hp, no_telepon, is_active } = req.body;
 
     const roleKetua = await Role.findOne({ where: { nama_role: 'KETUA' } });
+    if (!roleKetua) {
+      return res.status(500).json({ message: 'Role KETUA tidak ditemukan di sistem.' });
+    }
+
     const ketua = await User.findOne({ where: { user_id: id, role_id: roleKetua.role_id } });
     
     if (!ketua) {
@@ -126,13 +135,38 @@ exports.updateAkunKetua = async (req, res) => {
     }
 
     const updateData = {};
-    if (email) updateData.email = email;
-    if (password) updateData.password = await bcrypt.hash(password, 10);
+    if (email) {
+      const normalizedEmail = String(email).trim().toLowerCase();
+      const existing = await User.findOne({ where: { email: normalizedEmail, user_id: { [require('sequelize').Op.ne]: id } } });
+      if (existing) {
+        return res.status(400).json({ message: 'Email sudah digunakan oleh akun lain.' });
+      }
+      updateData.email = normalizedEmail;
+    }
+    if (nama_lengkap) updateData.nama_lengkap = String(nama_lengkap).trim();
+    if (no_hp !== undefined || no_telepon !== undefined) updateData.no_hp = no_hp || no_telepon;
+    if (password !== undefined && password !== null && String(password).trim() !== '') {
+      if (String(password).length < 6) {
+        return res.status(400).json({ message: 'Password minimal 6 karakter.' });
+      }
+      updateData.password = await bcrypt.hash(password, 10);
+    }
     if (is_active !== undefined) updateData.is_active = is_active;
 
     await ketua.update(updateData);
 
-    res.json({ message: 'Akun Ketua berhasil diperbarui.' });
+    res.json({
+      message: 'Akun Ketua berhasil diperbarui.',
+      ketua: {
+        id: ketua.user_id,
+        user_id: ketua.user_id,
+        email: ketua.email,
+        nama_lengkap: ketua.nama_lengkap,
+        no_hp: ketua.no_hp,
+        is_active: ketua.is_active,
+        created_at: ketua.created_at
+      }
+    });
   } catch (error) {
     console.error('Update akun ketua error:', error);
     res.status(500).json({ message: 'Terjadi kesalahan server.' });

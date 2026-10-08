@@ -53,9 +53,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const register = async (email: string, password: string, additionalData?: Record<string, unknown>): Promise<AuthResponse> => {
     const res = await api.post<AuthResponse>('/auth/register', { email, password, ...additionalData });
     const { token, user: userData } = res.data;
-    localStorage.setItem('token', token);
-    localStorage.setItem('user', JSON.stringify(userData));
-    setUser(userData);
+    if (token && userData) {
+      const enrichedUserData = { ...userData, role: 'anggota', is_active: false };
+      localStorage.setItem('token', token);
+      localStorage.setItem('user', JSON.stringify(enrichedUserData));
+      setUser(enrichedUserData);
+    }
     return res.data;
   };
 

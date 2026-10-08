@@ -15,6 +15,7 @@ const Angsuran = sequelize.define('Angsuran', {
   status: { type: DataTypes.ENUM('belum_bayar', 'pending', 'sebagian', 'lunas', 'terlambat'), defaultValue: 'belum_bayar' },
   denda: { type: DataTypes.DECIMAL(15, 2), defaultValue: 0 },
   keterangan: { type: DataTypes.TEXT },
+  metode_pembayaran: { type: DataTypes.ENUM('potongan_gaji', 'setoran_tunai', 'transfer_manual'), allowNull: true },
 
   // Compatibility virtual fields
   id: { type: DataTypes.VIRTUAL, get() { return this.angsuran_id; } }

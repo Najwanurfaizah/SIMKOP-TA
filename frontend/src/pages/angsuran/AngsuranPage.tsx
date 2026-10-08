@@ -7,13 +7,16 @@ export interface PinjamanInfo {
 }
 
 export interface AngsuranRecord {
-  id: number | string;
+  angsuran_id?: number | string;
+  id?: number | string;
   angsuran_ke: number;
   jumlah_pokok: number;
   jumlah_jasa: number;
   total_angsuran: number;
   jumlah_dibayar: number;
   jatuh_tempo: string;
+  tanggal_bayar?: string;
+  keterangan?: string;
   status: string;
   pinjaman?: PinjamanInfo;
 }
@@ -29,7 +32,7 @@ const AngsuranPage = () => {
       const res = await api.get('/angsuran');
       setAngsuran(res.data.angsuran || []);
     } catch (err) { 
-      toast.error('Gagal memuat data'); 
+      toast.error('Gagal memuat data angsuran'); 
     } finally { 
       setLoading(false); 
     }
@@ -41,24 +44,33 @@ const AngsuranPage = () => {
   return (
     <div>
       <div className="page-header">
-        <h1 className="page-title">Angsuran</h1>
-        <p className="page-subtitle">Jadwal angsuran pinjaman. Pembayaran dipotong secara otomatis dari gaji (Payroll).</p>
+        <h1 className="page-title">Kewajiban & Riwayat Angsuran</h1>
+        <p className="page-subtitle">Jadwal kewajiban angsuran pinjaman dan riwayat pencatatan hasil pembayaran potongan gaji.</p>
       </div>
 
       <div className="card">
         <div className="table-container">
           <table>
             <thead>
-              <tr><th>Pinjaman</th><th>Ke-</th><th>Pokok</th><th>Jasa</th><th>Total</th><th>Jatuh Tempo</th><th>Status</th><th>Aksi</th></tr>
+              <tr>
+                <th>Pinjaman</th>
+                <th style={{ textAlign: 'center' }}>Ke-</th>
+                <th>Pokok</th>
+                <th>Jasa (0,8%)</th>
+                <th>Total Tagihan</th>
+                <th>Jatuh Tempo</th>
+                <th>Status</th>
+                <th>Keterangan Pembayaran</th>
+              </tr>
             </thead>
             <tbody>
               {angsuran.length === 0 ? (
-                <tr><td colSpan={8} className="text-center text-muted" style={{ padding: 32 }}>Tidak ada angsuran</td></tr>
+                <tr><td colSpan={8} className="text-center text-muted" style={{ padding: 32 }}>Tidak ada data angsuran</td></tr>
               ) : (
                 angsuran.map((a) => (
-                  <tr key={a.id}>
-                    <td>{a.pinjaman?.nomor_pinjaman}</td>
-                    <td>{a.angsuran_ke}</td>
+                  <tr key={a.angsuran_id || a.id || a.angsuran_ke}>
+                    <td style={{ fontWeight: 500 }}>{a.pinjaman?.nomor_pinjaman || '-'}</td>
+                    <td style={{ textAlign: 'center', fontWeight: 600 }}>{a.angsuran_ke}</td>
                     <td>{formatRupiah(a.jumlah_pokok)}</td>
                     <td>{formatRupiah(a.jumlah_jasa)}</td>
                     <td style={{ fontWeight: 600 }}>
@@ -66,15 +78,26 @@ const AngsuranPage = () => {
                       {a.jumlah_dibayar > 0 && <div style={{ fontSize: 12, color: 'var(--success)', fontWeight: 'normal' }}>Dibayar: {formatRupiah(a.jumlah_dibayar)}</div>}
                       {a.jumlah_dibayar > 0 && a.status !== 'lunas' && <div style={{ fontSize: 12, color: 'var(--danger)', fontWeight: 'normal' }}>Sisa: {formatRupiah(a.total_angsuran - a.jumlah_dibayar)}</div>}
                     </td>
-                    <td>{new Date(a.jatuh_tempo).toLocaleDateString('id-ID')}</td>
+                    <td>{a.jatuh_tempo ? new Date(a.jatuh_tempo).toLocaleDateString('id-ID') : '-'}</td>
                     <td>
                       <span className={`badge ${a.status === 'lunas' ? 'badge-success' : a.status === 'terlambat' ? 'badge-danger' : a.status === 'sebagian' ? 'badge-info' : 'badge-warning'}`}>
                         {a.status === 'lunas' ? 'Lunas' : a.status === 'terlambat' ? 'Terlambat' : a.status === 'sebagian' ? 'Sebagian' : 'Belum Bayar'}
                       </span>
                     </td>
                     <td>
-                      {['belum_bayar', 'terlambat', 'sebagian'].includes(a.status) && (
-                        <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>Menunggu Potong Gaji</span>
+                      {a.status === 'lunas' ? (
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--success)' }}>
+                            {a.keterangan || 'Lunas melalui potongan gaji'}
+                          </div>
+                          {a.tanggal_bayar && (
+                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                              Dicatat: {new Date(a.tanggal_bayar).toLocaleDateString('id-ID')}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>Menunggu pencatatan pembayaran</span>
                       )}
                     </td>
                   </tr>
