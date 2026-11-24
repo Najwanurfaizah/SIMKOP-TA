@@ -4,6 +4,12 @@ const pendaftaranController = require('../controllers/pendaftaranController');
 const { authenticate, authorize, requireEmailVerified } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 
+// Public Tracking Routes (Using Secure Time-Limited Token)
+router.post('/request-tracking', pendaftaranController.requestTracking);
+router.get('/track/:token', pendaftaranController.getTrackingStatus);
+router.post('/track/:token/bayar-pokok', pendaftaranController.bayarPokokViaToken);
+router.post('/track/:token/sync', pendaftaranController.syncTrackingPayment);
+
 // Calon Anggota routes (Users with role 'anggota' but status 'calon')
 router.get('/status', authenticate, authorize('anggota'), pendaftaranController.getStatus);
 router.post('/form', authenticate, authorize('anggota'), pendaftaranController.submitForm);

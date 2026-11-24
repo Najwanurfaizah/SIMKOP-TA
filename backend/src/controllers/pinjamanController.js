@@ -94,7 +94,15 @@ exports.ajukanPinjaman = async (req, res) => {
 
     // 5. Determine Loan Category & Validation
     if (activeLoan) {
-      // PERPANJANGAN: Member has an active loan
+      // Sesuai Ketentuan Poin 3 Formulir Pinjaman KPRI FT UNAND:
+      // "Pinjaman tidak dapat diperbaharui/diperpanjang sebelum pinjaman lunas."
+      if (activeLoan.jenis_pinjaman === 'pertama' || completedLoansCount === 0) {
+        return res.status(400).json({
+          message: 'Sesuai ketentuan KPRI FT UNAND, pinjaman pertama tidak dapat diperbaharui/diperpanjang sebelum pinjaman lunas.'
+        });
+      }
+
+      // PERPANJANGAN: Member has an active loan (pinjaman kedua atau seterusnya)
       const countLunas = await Angsuran.count({
         where: {
           pinjaman_id: activeLoan.pinjaman_id,

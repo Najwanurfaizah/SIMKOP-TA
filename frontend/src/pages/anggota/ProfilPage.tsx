@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import api from '../../api/axios';
+import { useNavigate } from 'react-router-dom';
+import { anggotaService, pendaftaranService, UPLOAD_BASE_URL } from '../../services';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../contexts/AuthContext';
 import { 
   HiOutlineUser, HiOutlinePencil, HiOutlineLockClosed, 
   HiOutlineUpload, HiOutlineCash, HiOutlineDownload, 
-  HiOutlineCheckCircle, HiOutlineExclamationCircle 
+  HiOutlineCheckCircle, HiOutlineExclamationCircle,
+  HiOutlineBookOpen
 } from 'react-icons/hi';
 import FormulirPrintable from '../../components/FormulirPrintable';
 
@@ -36,6 +38,7 @@ export interface PendaftaranStatus {
 }
 
 const ProfilPage = () => {
+  const navigate = useNavigate();
   const { user, refreshUser } = useAuth();
   const [anggota, setAnggota] = useState<ProfilAnggota | null>(null);
   const [pendaftaran, setPendaftaran] = useState<PendaftaranStatus | null>(null);
@@ -70,7 +73,7 @@ const ProfilPage = () => {
   const fetchData = async () => {
     try {
       // Fetch profile
-      const resProfil = await api.get('/anggota/profil');
+      const resProfil = await anggotaService.getProfil();
       setAnggota(resProfil.data.anggota);
       setForm({
         nama_lengkap: resProfil.data.anggota.nama_lengkap || '',
@@ -88,7 +91,7 @@ const ProfilPage = () => {
       // Fetch pendaftaran status (especially for calon)
       if (user?.role === 'anggota' || user?.role === 'calon_anggota') {
         try {
-          const resPend = await api.get('/pendaftaran/status');
+          const resPend = await pendaftaranService.getStatus();
           setPendaftaran(resPend.data.pendaftaran);
           if (resPend.data.nominal_simpanan_pokok) {
             setNominalSimpananPokok(resPend.data.nominal_simpanan_pokok);
@@ -146,9 +149,7 @@ const ProfilPage = () => {
     }
 
     try {
-      await api.put('/anggota/profil', formDataToSend, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      await anggotaService.updateProfil(formDataToSend);
       toast.success('Profil berhasil diperbarui');
       setEditing(false);
       fetchData();
@@ -184,9 +185,18 @@ const ProfilPage = () => {
         </div>
         <div style={{ display: 'flex', gap: 12 }}>
           {user?.role === 'anggota' && (
-            <button onClick={() => window.print()} className="btn btn-outline" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <HiOutlineDownload /> Cetak Formulir
-            </button>
+            <>
+              <button 
+                onClick={() => navigate('/buku-anggota')} 
+                className="btn btn-primary" 
+                style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+              >
+                <HiOutlineBookOpen /> Buku Anggota
+              </button>
+              <button onClick={() => window.print()} className="btn btn-outline" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <HiOutlineDownload /> Cetak Formulir
+              </button>
+            </>
           )}
           <button onClick={() => setEditing(!editing)} className="btn btn-secondary">
             <HiOutlinePencil /> {editing ? 'Batal' : 'Edit Profil'}
@@ -227,7 +237,7 @@ const ProfilPage = () => {
                   />
                 ) : anggota?.foto ? (
                   <img 
-                    src={`${api.defaults.baseURL?.replace('/api', '')}/uploads/${anggota.foto}`} 
+                    src={`${UPLOAD_BASE_URL}/${anggota.foto}`} 
                     alt="Foto Profil" 
                     style={{ width: 80, height: 80, borderRadius: '50%', objectFit: 'cover', border: '3px solid var(--primary-600)' }} 
                   />
@@ -263,8 +273,8 @@ const ProfilPage = () => {
                   {anggota?.nip_nik} 
                   {user?.role === 'anggota' && ` · ${anggota?.no_anggota || 'Belum memiliki No. Anggota'}`}
                 </p>
-                <span className={`badge ${user?.role === 'bendahara' || user?.role === 'ketua' ? 'badge-primary' : anggota?.status_keanggotaan === 'aktif' ? 'badge-success' : 'badge-secondary'}`}>
-                  {user?.role === 'bendahara' ? 'Bendahara' : user?.role === 'ketua' ? 'Ketua' : anggota?.status_keanggotaan === 'aktif' ? 'Anggota Aktif' : 'Calon Anggota'}
+                <span className={`badge ${user?.role === 'bendahara' || user?.role === 'ketua' || user?.role === 'admin' ? 'badge-primary' : anggota?.status_keanggotaan === 'aktif' ? 'badge-success' : 'badge-secondary'}`}>
+                  {user?.role === 'admin' ? 'Administrator' : user?.role === 'bendahara' ? 'Bendahara' : user?.role === 'ketua' ? 'Ketua' : anggota?.status_keanggotaan === 'aktif' ? 'Anggota Aktif' : 'Calon Anggota'}
                 </span>
               </div>
             </div>

@@ -7,7 +7,7 @@ const publicUser = (user, anggota = null) => {
     user_id: user.user_id,
     id: user.user_id,
     email: user.email,
-    nama_lengkap: user.nama_lengkap || member?.nama_lengkap || (user.role_id === 2 ? 'Bendahara Koperasi' : (user.role_id === 3 ? 'Ketua Koperasi' : null)),
+    nama_lengkap: user.nama_lengkap || member?.nama_lengkap || (user.role_id === 2 ? 'Bendahara Koperasi' : (user.role_id === 3 ? 'Ketua Koperasi' : (user.userRole?.nama_role?.toLowerCase() === 'admin' || user.role_id === 4 ? 'Administrator SIMKOP' : null))),
     no_hp: user.no_hp || member?.no_hp || null,
     foto_profil: user.foto_profil || null,
     role_id: user.role_id,
@@ -48,7 +48,8 @@ exports.register = async (req, res) => {
         nip_nik: result.anggota.nip_nik,
         email: result.user.email
       },
-      token: result.token
+      token: result.token,
+      tracking_token: result.tracking_token
     });
   } catch (error) {
     console.error('Register error:', error);
@@ -159,6 +160,24 @@ exports.resetPassword = async (req, res) => {
     console.error('Reset password error:', error);
     if (error.message.startsWith('VALIDATION_ERROR:')) {
       return res.status(400).json({ message: error.message.replace('VALIDATION_ERROR: ', '') });
+    }
+    return res.status(500).json({ message: 'Terjadi kesalahan server.' });
+  }
+};
+
+exports.changePassword = async (req, res) => {
+  try {
+    const userId = req.user.user_id || req.user.id;
+    const { currentPassword, newPassword } = req.body;
+    await authService.changePassword(userId, currentPassword, newPassword);
+    return res.json({ message: 'Password berhasil diubah.' });
+  } catch (error) {
+    console.error('Change password error:', error);
+    if (error.message.startsWith('VALIDATION_ERROR:')) {
+      return res.status(400).json({ message: error.message.replace('VALIDATION_ERROR: ', '') });
+    }
+    if (error.message.startsWith('NOT_FOUND:')) {
+      return res.status(404).json({ message: error.message.replace('NOT_FOUND: ', '') });
     }
     return res.status(500).json({ message: 'Terjadi kesalahan server.' });
   }

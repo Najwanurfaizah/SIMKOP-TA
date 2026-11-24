@@ -1,4 +1,4 @@
-const { User, Anggota, Pendaftaran, Simpanan, Pinjaman, Angsuran, PengunduranDiri, Notifikasi, Transaksi } = require('../models');
+const { User, Anggota, Pendaftaran, Simpanan, Pinjaman, Angsuran, PengunduranDiri, Notifikasi, Transaksi, Role, AktivasiAkun } = require('../models');
 const { Op } = require('sequelize');
 
 exports.getDashboard = async (req, res) => {
@@ -153,13 +153,91 @@ exports.getDashboard = async (req, res) => {
         order: [['tanggal_persetujuan', 'DESC']]
       });
 
+      const totalAnggotaAktif = await Anggota.count({
+        where: { status_keanggotaan: 'aktif' },
+        include: [{
+          model: User,
+          as: 'user',
+          where: { role_id: 1 },
+          required: true
+        }]
+      });
+
+      const totalSimpananMasuk = await Simpanan.sum('jumlah', {
+        where: { status: 'lunas' }
+      }) || 0;
+
+      const totalPinjamanAktif = await Pinjaman.sum('jumlah_pinjaman', {
+        where: { status: { [Op.in]: ['disetujui_ketua', 'dicairkan'] } }
+      }) || 0;
+
+      const pengunduranDiriMenunggu = await PengunduranDiri.count({
+        where: { status: 'diajukan' }
+      });
+
       return res.json({
         role,
         data: {
           pinjamanMenungguApproval,
           riwayatApproval,
           totalMenunggu: pinjamanMenungguApproval.length,
-          totalDisetujuiBulanIni
+          totalDisetujuiBulanIni,
+          totalAnggotaAktif,
+          totalSimpananMasuk,
+          totalPinjamanAktif,
+          pengunduranDiriMenunggu
+        }
+      });
+    }
+
+    if (role === 'admin') {
+      const roleBendahara = await Role.findOne({ where: { nama_role: 'BENDAHARA' } });
+      const roleKetua = await Role.findOne({ where: { nama_role: 'KETUA' } });
+      const roleAdmin = await Role.findOne({ where: { nama_role: 'ADMIN' } });
+
+      const totalAnggota = await Anggota.count();
+      const totalAnggotaAktif = await Anggota.count({ where: { status_keanggotaan: 'aktif' } });
+      const totalAnggotaNonaktif = await Anggota.count({ where: { status_keanggotaan: 'nonaktif' } });
+      const totalAnggotaBelumAktivasi = await Anggota.count({
+        where: {
+          [Op.or]: [
+            { user_id: null },
+            { user_id: { [Op.in]: require('sequelize').literal('(SELECT user_id FROM users WHERE is_active = false)') } }
+          ],
+          status_keanggotaan: { [Op.ne]: 'nonaktif' }
+        }
+      });
+
+      const totalBendahara = roleBendahara ? await User.count({ where: { role_id: roleBendahara.role_id } }) : 0;
+      const totalBendaharaAktif = roleBendahara ? await User.count({ where: { role_id: roleBendahara.role_id, is_active: true } }) : 0;
+
+      const totalKetua = roleKetua ? await User.count({ where: { role_id: roleKetua.role_id } }) : 0;
+      const totalKetuaAktif = roleKetua ? await User.count({ where: { role_id: roleKetua.role_id, is_active: true } }) : 0;
+
+      const totalAdmin = roleAdmin ? await User.count({ where: { role_id: roleAdmin.role_id } }) : 0;
+      const totalSemuaAkun = await User.count();
+
+      const penggunaTerbaru = await User.findAll({
+        attributes: ['user_id', 'email', 'nama_lengkap', 'role_id', 'is_active', 'created_at'],
+        include: [{ association: 'userRole', attributes: ['nama_role'] }],
+        order: [['created_at', 'DESC']],
+        limit: 8
+      });
+
+      return res.json({
+        role: 'admin',
+        data: {
+          totalSemuaAkun,
+          totalAnggota,
+          totalAnggotaAktif,
+          totalAnggotaNonaktif,
+          totalAnggotaBelumAktivasi,
+          totalBendahara,
+          totalBendaharaAktif,
+          totalKetua,
+          totalKetuaAktif,
+          totalAdmin,
+          penggunaTerbaru
         }
       });
     }

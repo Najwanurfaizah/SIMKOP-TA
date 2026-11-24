@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import api from '../../api/axios';
+import { angsuranService } from '../../services';
 import toast from 'react-hot-toast';
 
 export interface PinjamanInfo {
@@ -29,7 +29,7 @@ const AngsuranPage = () => {
 
   const fetchData = async () => {
     try {
-      const res = await api.get('/angsuran');
+      const res = await angsuranService.getAngsuranSaya();
       setAngsuran(res.data.angsuran || []);
     } catch (err) { 
       toast.error('Gagal memuat data angsuran'); 

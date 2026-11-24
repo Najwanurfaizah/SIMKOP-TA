@@ -72,6 +72,10 @@ class AuthService {
         tanggal_daftar: new Date()
       }, transaction);
 
+      const rawTrackingToken = tokenService.generateRandomToken();
+      const trackingTokenHash = tokenService.hashToken(rawTrackingToken);
+      const trackingTokenExpires = tokenService.generateVerificationExpiresAt();
+
       const pendaftaran = await pendaftaranRepository.create({
         user_id: user.user_id,
         anggota_id: anggota.anggota_id,
@@ -87,13 +91,16 @@ class AuthService {
         pangkat_golongan: anggota.pangkat_golongan,
         status_kepegawaian: anggota.status_kepegawaian,
         status_pendaftaran: 'menunggu_pembayaran',
-        submitted_at: new Date()
+        submitted_at: new Date(),
+        tracking_token_hash: trackingTokenHash,
+        tracking_token_expires_at: trackingTokenExpires
       }, transaction);
-
 
       await transaction.commit();
 
       const sent = await emailService.sendVerificationEmail(normalizedEmail, rawVerificationToken);
+      emailService.sendTrackingLinkEmail(normalizedEmail, rawTrackingToken, nama_lengkap)
+        .catch(e => console.log('Tracking link email failed (ignored):', e.message));
 
       const token = tokenService.generateJWT(user);
 
@@ -101,7 +108,8 @@ class AuthService {
         user,
         anggota,
         email_sent: sent,
-        token
+        token,
+        tracking_token: rawTrackingToken
       };
     } catch (error) {
       if (!transaction.finished) await transaction.rollback();
@@ -236,6 +244,29 @@ class AuthService {
       reset_password_expires_at: null
     });
 
+    return true;
+  }
+
+  async changePassword(userId, currentPassword, newPassword) {
+    if (!currentPassword || !newPassword) {
+      throw new Error('VALIDATION_ERROR: Password saat ini dan password baru wajib diisi.');
+    }
+    if (String(newPassword).length < 8) {
+      throw new Error('VALIDATION_ERROR: Password baru minimal 8 karakter.');
+    }
+
+    const user = await userRepository.findById(userId);
+    if (!user) throw new Error('NOT_FOUND: User tidak ditemukan.');
+
+    const match = await bcrypt.compare(currentPassword, user.password);
+    if (!match) throw new Error('VALIDATION_ERROR: Password saat ini salah.');
+
+    if (await bcrypt.compare(newPassword, user.password)) {
+      throw new Error('VALIDATION_ERROR: Password baru tidak boleh sama dengan password saat ini.');
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    await userRepository.update(user, { password: passwordHash });
     return true;
   }
 

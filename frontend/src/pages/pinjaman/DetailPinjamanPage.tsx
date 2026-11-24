@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import api from '../../api/axios';
+import { angsuranService, pinjamanService } from '../../services';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../contexts/AuthContext';
 import SignaturePad from 'react-signature-canvas';
@@ -99,7 +99,7 @@ const DetailPinjamanPage = () => {
 
     setSubmittingPay(true);
     try {
-      const res = await api.post(`/angsuran/${angId}/catat-bayar`, {
+      const res = await angsuranService.catatBayar(angId || '', {
         jumlah: nominal,
         payment_type: payType,
         tanggal_bayar: payDate,
@@ -121,7 +121,7 @@ const DetailPinjamanPage = () => {
 
   const fetchData = async () => {
     try {
-      const res = await api.get(`/pinjaman/${id}`);
+      const res = await pinjamanService.getById(id || '');
       const data: DetailPinjaman = res.data.pinjaman;
       setPinjaman(data);
       if (data?.anggota) {
@@ -165,7 +165,7 @@ const DetailPinjamanPage = () => {
     }
     setActionLoading(true);
     try {
-      const res = await api.put(`/pinjaman/${id}/review`, {
+      const res = await pinjamanService.review(id || '', {
         catatan,
         action: actionType
       });
@@ -224,11 +224,9 @@ const DetailPinjamanPage = () => {
 
     setActionLoading(true);
     try {
-      const endpoint = decision === 'approve' ? `/pinjaman/${id}/approve` : `/pinjaman/${id}/reject`;
-      const res = await api.put(endpoint, {
-        catatan,
-        tanda_tangan
-      });
+      const res = decision === 'approve'
+        ? await pinjamanService.approve(id || '', { catatan, tanda_tangan })
+        : await pinjamanService.reject(id || '', { catatan, tanda_tangan });
       toast.success(res.data?.message || (decision === 'approve' ? 'Pinjaman berhasil disetujui' : 'Pinjaman ditolak'));
       setCatatan('');
       setUploadedSig(null);
@@ -277,9 +275,7 @@ const DetailPinjamanPage = () => {
       if (keteranganPencairan) formData.append('keterangan', keteranganPencairan);
       formData.append('bukti_pencairan', buktiFile);
 
-      const res = await api.put(`/pinjaman/${id}/cairkan`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      const res = await pinjamanService.cairkan(id || '', formData);
       toast.success(res.data?.message || 'Pinjaman berhasil dicairkan!');
       setBuktiFile(null);
       setBuktiPreview(null);

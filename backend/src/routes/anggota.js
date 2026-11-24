@@ -6,8 +6,8 @@ const upload = require('../middleware/upload');
 const uploadExcel = require('../middleware/uploadExcel');
 
 // ===== Anggota & shared routes =====
-router.get('/profil', authenticate, authorize('anggota', 'bendahara', 'ketua'), anggotaController.getProfil);
-router.put('/profil', authenticate, authorize('anggota', 'bendahara', 'ketua'), upload.single('foto'), anggotaController.editProfil);
+router.get('/profil', authenticate, authorize('anggota', 'bendahara', 'ketua', 'admin'), anggotaController.getProfil);
+router.put('/profil', authenticate, authorize('anggota', 'bendahara', 'ketua', 'admin'), upload.single('foto'), anggotaController.editProfil);
 
 // ===== Bendahara — Daftar Anggota =====
 router.get('/', authenticate, authorize('bendahara'), anggotaController.getDaftarAnggota);
@@ -49,8 +49,8 @@ router.post(
 // ===== Bendahara — Detail & Edit Anggota =====
 router.get('/:id', authenticate, authorize('bendahara'), anggotaController.getDetailAnggota);
 router.put('/:id', authenticate, authorize('bendahara'), anggotaController.editAnggota);
-router.post('/:id/regenerate-aktivasi', authenticate, authorize('bendahara'), anggotaController.regenerateAktivasiToken);
-router.put('/:id/nonaktifkan', authenticate, authorize('bendahara', 'ketua'), anggotaController.nonaktifkanAnggota);
+router.post('/:id/regenerate-aktivasi', authenticate, authorize('admin'), anggotaController.regenerateAktivasiToken);
+router.put('/:id/nonaktifkan', authenticate, authorize('admin'), anggotaController.nonaktifkanAnggota);
 
 // ===== Bendahara — Histori Manual (per anggota) =====
 router.post('/:id/simpanan-historis', authenticate, authorize('bendahara'), anggotaController.tambahSimpananHistoris);

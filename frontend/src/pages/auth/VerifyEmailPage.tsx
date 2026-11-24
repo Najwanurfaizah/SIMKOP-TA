@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import api from '../../api/axios';
+import { authService } from '../../services';
 import { HiOutlineCheckCircle, HiOutlineXCircle } from 'react-icons/hi';
 
 const VerifyEmailPage = () => {
@@ -12,7 +12,7 @@ const VerifyEmailPage = () => {
   useEffect(() => {
     const verify = async () => {
       try {
-        await api.get(`/auth/verify-email/${token}`);
+        await authService.verifyEmail(token || '');
         setStatus('success');
         setTimeout(() => navigate('/dashboard'), 3000);
       } catch (err) {

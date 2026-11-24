@@ -1,0 +1,368 @@
+@startuml
+title Class Diagram Sistem Informasi Manajemen Koperasi Pegawai FT UNAND (SIMKOP)
+
+hide circle
+skinparam classAttributeIconSize 0
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam roundcorner 3
+skinparam shadowing false
+skinparam nodesep 90
+skinparam ranksep 120
+skinparam dpi 150
+skinparam ArrowFontName Arial
+skinparam ArrowFontSize 14
+skinparam ArrowFontStyle bold
+skinparam ArrowFontColor #4B2E83
+skinparam ArrowColor #7B68C8
+skinparam ArrowThickness 1.3
+skinparam class {
+    BackgroundColor #ECECFF
+    BorderColor #9370DB
+    FontColor #000000
+    AttributeFontColor #000000
+    AttributeFontSize 10
+}
+
+class Role {
+    - role_id : int {PK}
+    {field} + nama_role : varchar(50)
+    {field} + deskripsi : varchar(255)
+    + created_at : datetime
+    + updated_at : datetime
+}
+
+class User {
+    - user_id : int {PK}
+    - role_id : int {FK}
+    + email : varchar(100)
+    - password : varchar(255)
+    + nama_lengkap : varchar(150)
+    + no_hp : varchar(20)
+    + foto_profil : varchar(255)
+    + is_active : boolean
+    + email_verified_at : datetime
+    - email_verification_token_hash : varchar(64)
+    + email_verification_expires_at : datetime
+    - reset_password_token_hash : varchar(64)
+    + reset_password_expires_at : datetime
+    + last_login : datetime
+    + created_at : datetime
+    + updated_at : datetime
+    --
+    + register() : User
+    + login() : Token
+    + verifyEmail() : boolean
+    + resendVerification() : boolean
+    + forgotPassword() : boolean
+    + resetPassword() : boolean
+    + getMe() : User
+}
+
+class Anggota {
+    - anggota_id : int {PK}
+    - user_id : int {FK}
+    + no_anggota : varchar(50)
+    + nip_nik : varchar(50)
+    + nama_lengkap : varchar(150)
+    + tempat_lahir : varchar(100)
+    + tanggal_lahir : date
+    + jenis_kelamin : enum('L', 'P')
+    + alamat : text
+    + no_hp : varchar(20)
+    + status_kepegawaian : enum('pns', 'non_pns')
+    + unit_kerja : varchar(150)
+    + jabatan : varchar(100)
+    + pangkat_golongan : varchar(100)
+    + no_rekening : varchar(50)
+    + bank : varchar(100)
+    + status_keanggotaan : enum
+    + tanggal_daftar : date
+    + tanggal_bergabung : date
+    + tanggal_keluar : date
+    + created_at : datetime
+    + updated_at : datetime
+    --
+    + getProfil() : Anggota
+    + editProfil() : Anggota
+    + getDaftarAnggota() : List
+    + getDetailAnggota() : Anggota
+    + tambahAnggotaLama() : Anggota
+    + nonaktifkanAnggota() : boolean
+}
+
+class Pendaftaran {
+    - pendaftaran_id : int {PK}
+    - user_id : int {FK}
+    - anggota_id : int {FK}
+    + nip_nik : varchar(50)
+    + nama_lengkap : varchar(150)
+    + jenis_kelamin : enum('L', 'P')
+    + tempat_lahir : varchar(100)
+    + tanggal_lahir : date
+    + alamat : text
+    + no_hp : varchar(20)
+    + unit_kerja : varchar(150)
+    + jabatan : varchar(100)
+    + pangkat_golongan : varchar(100)
+    + status_kepegawaian : enum('pns', 'non_pns')
+    + status_pendaftaran : enum
+    + catatan_verifikasi : text
+    - diverifikasi_oleh : int {FK}
+    + tanggal_verifikasi : datetime
+    + submitted_at : datetime
+    - tracking_token_hash : varchar(64)
+    + tracking_token_expires_at : datetime
+    + created_at : datetime
+    + updated_at : datetime
+    --
+    + getStatus() : Pendaftaran
+    + submitForm() : Pendaftaran
+    + uploadDokumen() : Dokumen
+    + bayarSimpananPokok() : string
+    + getCalonAnggota() : List
+    + getDetailCalonAnggota() : Pendaftaran
+    + mintaPerbaikan() : boolean
+    + approve() : boolean
+}
+
+class Dokumen {
+    - dokumen_id : int {PK}
+    - pendaftaran_id : int {FK}
+    {field} + foto_ktp : varchar(255)
+    {field} + pas_foto : varchar(255)
+    + tanda_tangan : longtext
+    {field} + dokumen_sk_kerja : varchar(255)
+    {field} + dokumen_pendukung : varchar(255)
+    + created_at : datetime
+    + updated_at : datetime
+}
+
+class AktivasiAkun {
+    - aktivasi_id : int {PK}
+    - anggota_id : int {FK}
+    - token_hash : varchar(255)
+    + expires_at : datetime
+    + used_at : datetime
+    + status : enum('aktif', 'digunakan', 'kadaluarsa')
+    + created_at : datetime
+    + updated_at : datetime
+    --
+    + regenerateAktivasiToken() : string
+    + aktivasiAkun() : User
+}
+
+class Simpanan {
+    - simpanan_id : int {PK}
+    - anggota_id : int {FK}
+    + jenis : enum('pokok', 'wajib')
+    + jumlah : decimal(15,2)
+    + periode : varchar(7)
+    + due_date : date
+    + status : enum('belum_bayar', 'pending', 'lunas', 'gagal')
+    + tanggal_pembayaran : datetime
+    + keterangan : text
+    + created_at : datetime
+    + updated_at : datetime
+    --
+    + getSimpanan() : List
+    + getMonitoring() : List
+    + bulkUpdateSimpananWajib() : int
+    + getRiwayat() : List
+}
+
+class Transaksi {
+    - transaksi_id : int {PK}
+    - user_id : int {FK}
+    - simpanan_id : int {FK}
+    + tipe : enum('simpanan_pokok')
+    + jumlah : decimal(15,2)
+    + midtrans_order_id : varchar(100)
+    + midtrans_transaction_id : varchar(100)
+    + payment_type : varchar(50)
+    + transaction_status : varchar(50)
+    + fraud_status : varchar(50)
+    + status_code : varchar(10)
+    + snap_token : text
+    + redirect_url : text
+    + status : enum('pending', 'settlement', 'expire', 'cancel', 'deny', 'failure')
+    + paid_at : datetime
+    + raw_response : text
+    + created_at : datetime
+    + updated_at : datetime
+    --
+    + handleNotification() : boolean
+    + getStatus() : Transaksi
+    + syncStatus() : Transaksi
+}
+
+class Pinjaman {
+    - pinjaman_id : int {PK}
+    - anggota_id : int {FK}
+    + nomor_pinjaman : varchar(50)
+    + jenis_pinjaman : enum('pertama', 'berikutnya', 'perpanjangan')
+    - pinjaman_sebelumnya_id : int {FK}
+    + jumlah_pinjaman : decimal(15,2)
+    + sisa_pinjaman_lama : decimal(15,2)
+    + dana_risiko : decimal(15,2)
+    + jumlah_ditransfer : decimal(15,2)
+    + tenor : int
+    + tujuan : text
+    + status : enum
+    + tanggal_pengajuan : datetime
+    - reviewed_by : int {FK}
+    + tanggal_review : datetime
+    + catatan_bendahara : text
+    - approved_by : int {FK}
+    + tanggal_persetujuan : datetime
+    + catatan_ketua : text
+    + tanda_tangan_pemohon : longtext
+    + tanda_tangan_ketua : longtext
+    - rejected_by : int {FK}
+    + catatan_penolakan : text
+    + created_at : datetime
+    + updated_at : datetime
+    --
+    + ajukanPinjaman() : Pinjaman
+    + getPinjaman() : List
+    + getDetail() : Pinjaman
+    + reviewPinjaman() : boolean
+    + approvePinjaman() : boolean
+    + rejectPinjaman() : boolean
+    + cairkanPinjaman() : Pencairan
+}
+
+class Pencairan {
+    - pencairan_id : int {PK}
+    - pinjaman_id : int {FK}
+    + tanggal_pencairan : datetime
+    {field} + jumlah_pencairan : decimal(15,2)
+    {field} + bank_tujuan : varchar(100)
+    {field} + no_rekening_tujuan : varchar(50)
+    {field} + bukti_pencairan : varchar(255)
+    {field} + status : enum('menunggu', 'dicairkan', 'gagal')
+    - dicairkan_oleh : int {FK}
+    + keterangan : text
+    + created_at : datetime
+    + updated_at : datetime
+}
+
+class Angsuran {
+    - angsuran_id : int {PK}
+    - pinjaman_id : int {FK}
+    - anggota_id : int {FK}
+    + angsuran_ke : int
+    + jumlah_pokok : decimal(15,2)
+    + jumlah_jasa : decimal(15,2)
+    + total_angsuran : decimal(15,2)
+    + jumlah_dibayar : decimal(15,2)
+    + jatuh_tempo : date
+    + tanggal_bayar : datetime
+    + status : enum('belum_bayar', 'pending', 'sebagian', 'lunas', 'terlambat')
+    + denda : decimal(15,2)
+    + metode_pembayaran : enum('potongan_gaji', 'setoran_tunai', 'transfer_manual')
+    + keterangan : text
+    + created_at : datetime
+    + updated_at : datetime
+    --
+    + getJadwal() : List
+    + getRiwayat() : List
+    + getMonitoring() : List
+    + catatPembayaranManual() : boolean
+    + bulkUpdateAngsuran() : int
+}
+
+class PengunduranDiri {
+    - pengunduran_diri_id : int {PK}
+    - anggota_id : int {FK}
+    + alasan : text
+    + status : enum('diajukan', 'ditinjau', 'disetujui', 'ditolak')
+    + tanggal_pengajuan : datetime
+    + tanggal_persetujuan : datetime
+    - disetujui_oleh : int {FK}
+    + catatan : text
+    + tanda_tangan : text
+    + bank_pengembalian : varchar(100)
+    + no_rekening_pengembalian : varchar(50)
+    + bukti_transfer : varchar(255)
+    + created_at : datetime
+    + updated_at : datetime
+    --
+    + ajukan() : PengunduranDiri
+    + getStatus() : PengunduranDiri
+    + getDaftar() : List
+    + getDetail() : PengunduranDiri
+    + approve() : boolean
+    + reject() : boolean
+    + uploadBuktiTransfer() : boolean
+}
+
+class Notifikasi {
+    - notifikasi_id : int {PK}
+    - user_id : int {FK}
+    + judul : varchar(150)
+    + pesan : text
+    + tipe : varchar(50)
+    + link : varchar(255)
+    + is_read : boolean
+    + read_at : datetime
+    + created_at : datetime
+    + updated_at : datetime
+    --
+    + getNotifikasi() : List
+    + markAsRead() : boolean
+    + markAllAsRead() : boolean
+}
+
+class ActivityLog {
+    - activity_log_id : int {PK}
+    - user_id : int {FK}
+    {field} + activity_type : varchar(100)
+    + description : text
+    {field} + reference_type : varchar(100)
+    + reference_id : int
+    {field} + ip_address : varchar(45)
+    + user_agent : text
+    + created_at : datetime
+    + updated_at : datetime
+}
+
+class SystemSettings {
+    - setting_id : int {PK}
+    + setting_key : varchar(100)
+    + setting_value : text
+    + description : varchar(255)
+    + created_at : datetime
+    + updated_at : datetime
+    --
+    + getPengaturan() : List
+    + updatePengaturan() : boolean
+}
+
+' ===== Relasi dan Kardinalitas =====
+Role "1" -- "0..*" User : memiliki >
+User "0..1" -- "0..1" Anggota : dimiliki >
+User "1" -- "0..*" Pendaftaran : membuat >
+User "0..1" -- "0..*" Pendaftaran : memverifikasi >
+User "1" -- "0..*" Notifikasi : menerima >
+User "0..1" -- "0..*" ActivityLog : mencatat >
+User "1" -- "0..*" Transaksi : melakukan >
+
+Anggota "1" -- "1" Pendaftaran : mendaftar melalui >
+Pendaftaran "1" *-- "0..1" Dokumen : memiliki >
+Anggota "1" -- "0..*" AktivasiAkun : diaktivasi dengan >
+Anggota "1" -- "0..*" Simpanan : menyimpan >
+Anggota "1" -- "0..*" Pinjaman : mengajukan >
+Anggota "1" -- "0..*" Angsuran : membayar >
+Anggota "1" -- "0..*" PengunduranDiri : mengajukan >
+
+Simpanan "1" -- "0..*" Transaksi : dibayar via Midtrans >
+
+Pinjaman "0..1" -- "0..*" Pinjaman : diperpanjang menjadi >
+Pinjaman "1" -- "0..1" Pencairan : dicairkan melalui >
+Pinjaman "1" *-- "0..*" Angsuran : memiliki jadwal >
+User "0..1" -- "0..*" Pinjaman : mereview / menyetujui / menolak >
+User "0..1" -- "0..*" Pencairan : mencairkan >
+User "0..1" -- "0..*" PengunduranDiri : memproses >
+
+@enduml

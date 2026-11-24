@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '../../api/axios';
+import { angsuranService } from '../../services';
 import toast from 'react-hot-toast';
 import { 
   HiOutlineSearch, 
@@ -148,7 +148,7 @@ const MonitoringAngsuranPage = () => {
       }
       if (filterStatus) params.status = filterStatus;
       if (search) params.search = search;
-      const res = await api.get('/angsuran/monitoring', { params });
+      const res = await angsuranService.getMonitoring(params as Record<string, unknown>);
       setData(res.data);
     } catch (err) { 
       toast.error('Gagal memuat data monitoring angsuran'); 
@@ -265,7 +265,7 @@ const MonitoringAngsuranPage = () => {
 
     setSubmittingPay(true);
     try {
-      const res = await api.post(`/angsuran/${recordId}/catat-bayar`, {
+      const res = await angsuranService.catatBayar(recordId || '', {
         jumlah: nominalNumber,
         payment_type: payType,
         tanggal_bayar: payDate,
@@ -288,7 +288,7 @@ const MonitoringAngsuranPage = () => {
 
     setUpdating(true);
     try {
-      const res = await api.post('/angsuran/bulk-update', { 
+      const res = await angsuranService.bulkUpdate({
         angsuran_ids: selectedIds,
         payment_type: 'potongan_gaji'
       });

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import api from '../../api/axios';
+import { pinjamanService, simpananService } from '../../services';
 import toast from 'react-hot-toast';
 import SignaturePad from 'react-signature-canvas';
 import { 
@@ -41,8 +41,8 @@ const PinjamanPage: React.FC = () => {
   const fetchData = async () => {
     try {
       const [resPinjaman, resSimpanan] = await Promise.all([
-        api.get<{ pinjaman: PinjamanSaya[] }>('/pinjaman/saya'),
-        api.get('/simpanan').catch(() => ({ data: { simpananWajib: [] } }))
+        pinjamanService.getPinjamanSaya<{ pinjaman: PinjamanSaya[] }>(),
+        simpananService.getSimpananSaya().catch(() => ({ data: { simpananWajib: [] } }))
       ]);
       const loanList = resPinjaman.data.pinjaman || [];
       setPinjaman(loanList);
@@ -59,7 +59,7 @@ const PinjamanPage: React.FC = () => {
         } else {
           try {
             const loanId = activeLoan.pinjaman_id || activeLoan.id;
-            const resDetail = await api.get<{ pinjaman: { angsuran?: DetailAngsuran[] } }>(`/pinjaman/${loanId}`);
+            const resDetail = await pinjamanService.getById<{ pinjaman: { angsuran?: DetailAngsuran[] } }>(loanId || '');
             setActiveLoanAngsuran(resDetail.data.pinjaman?.angsuran || []);
           } catch {
             setActiveLoanAngsuran([]);
@@ -132,19 +132,27 @@ const PinjamanPage: React.FC = () => {
     canApply = false;
     applyBlockReason = `Anda memiliki pengajuan pinjaman (${pendingLoan.nomor_pinjaman}) yang sedang dalam proses verifikasi.`;
   } else if (activeLoan) {
-    jenisPengajuan = 'perpanjangan';
-    kategoriTitle = 'Perpanjangan Pinjaman';
-    kategoriBadge = 'Perpanjangan';
-    maxPlafon = isPns ? 40000000 : 20000000;
-    maxTenor = isPns ? 40 : 30;
-
-    if (countLunasAngsuran >= 3) {
-      isPerpanjanganEligible = true;
-      canApply = isBasicEligible;
-    } else {
-      isPerpanjanganEligible = false;
+    if (activeLoan.jenis_pinjaman === 'pertama' || completedCount === 0) {
+      jenisPengajuan = 'pertama';
+      kategoriTitle = 'Pinjaman Pertama Sedang Berjalan';
+      kategoriBadge = 'Pinjaman Pertama';
       canApply = false;
-      applyBlockReason = `Perpanjangan pinjaman hanya dapat diajukan setelah melunasi minimal 3 angsuran (saat ini ${countLunasAngsuran}/${totalTenorActive} angsuran lunas).`;
+      applyBlockReason = 'Sesuai ketentuan KPRI FT UNAND, pinjaman pertama tidak dapat diperbaharui/diperpanjang sebelum pinjaman lunas.';
+    } else {
+      jenisPengajuan = 'perpanjangan';
+      kategoriTitle = 'Perpanjangan Pinjaman';
+      kategoriBadge = 'Perpanjangan';
+      maxPlafon = isPns ? 40000000 : 20000000;
+      maxTenor = isPns ? 40 : 30;
+
+      if (countLunasAngsuran >= 3) {
+        isPerpanjanganEligible = true;
+        canApply = isBasicEligible;
+      } else {
+        isPerpanjanganEligible = false;
+        canApply = false;
+        applyBlockReason = `Perpanjangan pinjaman hanya dapat diajukan setelah melunasi minimal 3 angsuran (saat ini ${countLunasAngsuran}/${totalTenorActive} angsuran lunas).`;
+      }
     }
   } else if (completedCount === 0) {
     jenisPengajuan = 'pertama';
@@ -217,7 +225,7 @@ const PinjamanPage: React.FC = () => {
 
     setSubmitting(true);
     try {
-      const res = await api.post('/pinjaman/ajukan', {
+      const res = await pinjamanService.ajukan({
         jumlah_pinjaman: nominalNumber,
         tenor: tenorNumber,
         tujuan: form.tujuan,

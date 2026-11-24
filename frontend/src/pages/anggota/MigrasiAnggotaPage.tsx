@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import api from '../../api/axios';
+import { anggotaService } from '../../services';
 import toast from 'react-hot-toast';
 import {
   HiOutlineUpload,
@@ -59,9 +59,7 @@ const downloadTemplate = async (type: 'anggota' | 'simpanan' | 'pinjaman') => {
   };
 
   try {
-    const res = await api.get(`/anggota/import/template/${type}`, {
-      responseType: 'blob',
-    });
+    const res = await anggotaService.downloadImportTemplate(type);
 
     const filename = filenames[type] || `template_${type}.xlsx`;
     const blob = new Blob([res.data], {
@@ -116,9 +114,7 @@ const MigrasiAnggotaPage: React.FC = () => {
     fd.append('pinjaman', filePinjaman);
 
     try {
-      const res = await api.post('/anggota/import/validate', fd, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      const res = await anggotaService.validateImport(fd);
       setResult(res.data);
       setStep('preview');
       if (res.data.canConfirm) {
@@ -152,9 +148,7 @@ const MigrasiAnggotaPage: React.FC = () => {
     fd.append('pinjaman', filePinjaman);
 
     try {
-      const res = await api.post('/anggota/import/confirm', fd, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      const res = await anggotaService.confirmImport(fd);
       setImportResult(res.data.imported);
       setStep('done');
       toast.success('Import berhasil diselesaikan!');
@@ -263,7 +257,7 @@ const MigrasiAnggotaPage: React.FC = () => {
                     className="form-input"
                     onChange={e => setFileAnggota(e.target.files?.[0] || null)}
                   />
-                  {fileAnggota && <p style={{ fontSize: 12, color: 'var(--success)', marginTop: 4 }}>✓ {fileAnggota.name}</p>}
+                  {fileAnggota && <p style={{ fontSize: 12, color: 'var(--success)', marginTop: 4 }}>âœ“ {fileAnggota.name}</p>}
                 </div>
 
                 {/* File 2 */}
@@ -281,7 +275,7 @@ const MigrasiAnggotaPage: React.FC = () => {
                     className="form-input"
                     onChange={e => setFileSimpanan(e.target.files?.[0] || null)}
                   />
-                  {fileSimpanan && <p style={{ fontSize: 12, color: 'var(--success)', marginTop: 4 }}>✓ {fileSimpanan.name}</p>}
+                  {fileSimpanan && <p style={{ fontSize: 12, color: 'var(--success)', marginTop: 4 }}>âœ“ {fileSimpanan.name}</p>}
                 </div>
 
                 {/* File 3 */}
@@ -299,7 +293,7 @@ const MigrasiAnggotaPage: React.FC = () => {
                     className="form-input"
                     onChange={e => setFilePinjaman(e.target.files?.[0] || null)}
                   />
-                  {filePinjaman && <p style={{ fontSize: 12, color: 'var(--success)', marginTop: 4 }}>✓ {filePinjaman.name}</p>}
+                  {filePinjaman && <p style={{ fontSize: 12, color: 'var(--success)', marginTop: 4 }}>âœ“ {filePinjaman.name}</p>}
                 </div>
               </div>
 
@@ -363,10 +357,10 @@ const MigrasiAnggotaPage: React.FC = () => {
               <div className="card-header" style={{ background: 'rgba(var(--danger-rgb), 0.05)' }}>
                 <h2 className="card-title" style={{ color: 'var(--danger)' }}>
                   <HiOutlineXCircle style={{ display: 'inline', marginRight: 8 }} />
-                  Error ({errors.length}) — Import tidak dapat dilanjutkan
+                  Error ({errors.length}) â€” Import tidak dapat dilanjutkan
                 </h2>
               </div>
-              <div className="card-body" style={{ maxHeight: 350, overflowY: 'auto' }}>
+              <div className="card-body" style={{ maxHeight: 350, overflowY: 'auto', overflowX: 'auto' }}>
                 <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
@@ -399,10 +393,10 @@ const MigrasiAnggotaPage: React.FC = () => {
               <div className="card-header" style={{ background: 'rgba(var(--warning-rgb), 0.05)' }}>
                 <h2 className="card-title" style={{ color: 'var(--warning)' }}>
                   <HiOutlineExclamation style={{ display: 'inline', marginRight: 8 }} />
-                  Peringatan ({warnings.length}) — Import masih dapat dilanjutkan
+                  Peringatan ({warnings.length}) â€” Import masih dapat dilanjutkan
                 </h2>
               </div>
-              <div className="card-body" style={{ maxHeight: 250, overflowY: 'auto' }}>
+              <div className="card-body" style={{ maxHeight: 250, overflowY: 'auto', overflowX: 'auto' }}>
                 <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border-color)' }}>

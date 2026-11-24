@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import api from '../../api/axios';
+import { authService } from '../../services';
 import toast from 'react-hot-toast';
 import { HiOutlineMail } from 'react-icons/hi';
+import FormField from '../../components/FormField';
+import InputWithIcon from '../../components/InputWithIcon';
 
 const ForgotPasswordPage = () => {
   const [email, setEmail] = useState('');
@@ -13,7 +15,7 @@ const ForgotPasswordPage = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      await api.post('/auth/forgot-password', { email });
+      await authService.forgotPassword(email);
       setSent(true);
       toast.success('Cek email Anda untuk tautan reset password');
     } catch (err) {
@@ -45,10 +47,9 @@ const ForgotPasswordPage = () => {
             <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginBottom: '24px' }}>
               Masukkan email yang terdaftar. Kami akan mengirimkan tautan untuk mengatur ulang password.
             </p>
-            <div className="form-group">
-              <label className="form-label">Email</label>
-              <input type="email" className="form-input" placeholder="Masukkan email" value={email} onChange={(e) => setEmail(e.target.value)} required id="forgot-email" />
-            </div>
+            <FormField label="Email" htmlFor="forgot-email">
+              <InputWithIcon id="forgot-email" icon={<HiOutlineMail />} type="email" placeholder="Masukkan email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            </FormField>
             <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={loading}>
               {loading ? <span className="spinner spinner-sm"></span> : 'Kirim Link Reset'}
             </button>

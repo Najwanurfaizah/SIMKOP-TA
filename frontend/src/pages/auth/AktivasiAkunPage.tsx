@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import api from '../../api/axios';
+import { authService } from '../../services';
 import toast from 'react-hot-toast';
 
 const AktivasiAkunPage = () => {
@@ -22,7 +22,7 @@ const AktivasiAkunPage = () => {
 
     setLoading(true);
     try {
-      const res = await api.post<{ message?: string }>(`/auth/aktivasi/${token}`, { password: form.password });
+      const res = await authService.aktivasiAkun(token || '', form.password);
       toast.success(res.data.message || 'Akun berhasil diaktivasi');
       navigate('/login');
     } catch (error: any) {

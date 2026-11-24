@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '../../api/axios';
+import { pinjamanService } from '../../services';
 import toast from 'react-hot-toast';
 import { HiOutlineSearch, HiOutlineDownload, HiOutlineArrowNarrowRight } from 'react-icons/hi';
 import { exportToCSV } from '../../utils/csvExport';
@@ -27,7 +27,7 @@ const DaftarPinjamanPage: React.FC = () => {
       const params: PinjamanFilterParams = {};
       if (filterStatus) params.status = filterStatus;
       if (search) params.search = search;
-      const res = await api.get<{ pinjaman: DaftarPinjaman[] }>('/pinjaman/daftar', { params });
+      const res = await pinjamanService.getDaftar<{ pinjaman: DaftarPinjaman[] }>(params as Record<string, unknown>);
       setPinjaman(res.data.pinjaman || []);
     } catch { 
       toast.error('Gagal memuat data pinjaman'); 

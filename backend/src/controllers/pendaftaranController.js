@@ -60,6 +60,70 @@ exports.bayarSimpananPokok = async (req, res) => {
   }
 };
 
+exports.requestTracking = async (req, res) => {
+  try {
+    const result = await pendaftaranService.requestTrackingAccess(req.body.identifier);
+    res.json(result);
+  } catch (error) {
+    console.error('Request tracking error:', error);
+    res.status(500).json({ message: 'Terjadi kesalahan server.' });
+  }
+};
+
+exports.getTrackingStatus = async (req, res) => {
+  try {
+    const result = await pendaftaranService.getTrackingStatus(req.params.token);
+    res.json(result);
+  } catch (error) {
+    console.error('Get tracking status error:', error);
+    if (error.message.startsWith('NOT_FOUND:')) {
+      return res.status(404).json({ message: error.message.replace('NOT_FOUND: ', '') });
+    }
+    res.status(500).json({ message: 'Terjadi kesalahan server.' });
+  }
+};
+
+exports.bayarPokokViaToken = async (req, res) => {
+  try {
+    const result = await pendaftaranService.bayarPokokViaToken(req.params.token);
+    res.json({
+      message: 'Transaksi pembayaran Simpanan Pokok berhasil diproses.',
+      snapToken: result.snapToken,
+      redirectUrl: result.redirectUrl,
+      orderId: result.orderId,
+      status: result.status
+    });
+  } catch (error) {
+    console.error('Bayar pokok via token error:', error);
+    if (error.message.startsWith('NOT_FOUND:')) {
+      return res.status(404).json({ message: error.message.replace('NOT_FOUND: ', '') });
+    }
+    if (error.message.startsWith('BAD_REQUEST:')) {
+      return res.status(400).json({ message: error.message.replace('BAD_REQUEST: ', '') });
+    }
+    res.status(500).json({ message: 'Terjadi kesalahan server.', error: error.message });
+  }
+};
+
+exports.syncTrackingPayment = async (req, res) => {
+  try {
+    const result = await pendaftaranService.syncTrackingPayment(req.params.token, req.body.order_id);
+    res.json(result);
+  } catch (error) {
+    console.error('Sync tracking payment error:', error);
+    if (error.message.startsWith('NOT_FOUND:')) {
+      return res.status(404).json({ message: error.message.replace('NOT_FOUND: ', '') });
+    }
+    if (error.message.startsWith('BAD_REQUEST:')) {
+      return res.status(400).json({ message: error.message.replace('BAD_REQUEST: ', '') });
+    }
+    if (error.message.startsWith('FORBIDDEN:')) {
+      return res.status(403).json({ message: error.message.replace('FORBIDDEN: ', '') });
+    }
+    res.status(500).json({ message: 'Terjadi kesalahan server saat sinkronisasi.' });
+  }
+};
+
 exports.getCalonAnggota = async (req, res) => {
   try {
     const { status, search } = req.query;

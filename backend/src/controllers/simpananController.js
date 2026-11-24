@@ -14,17 +14,51 @@ exports.getSimpanan = async (req, res) => {
     }
 
     // 1. Simpanan Pokok (hanya jika lunas)
-    const simpananPokok = await Simpanan.findOne({
-      where: { anggota_id: anggota.anggota_id, jenis: 'pokok', status: 'lunas' }
+    const simpananPokokRaw = await Simpanan.findOne({
+      where: { anggota_id: anggota.anggota_id, jenis: 'pokok', status: 'lunas' },
+      include: [{
+        model: Transaksi,
+        as: 'transaksi',
+        attributes: ['transaksi_id', 'tipe', 'payment_type', 'midtrans_order_id', 'status', 'paid_at']
+      }]
     });
 
+    let simpananPokok = null;
+    if (simpananPokokRaw) {
+      simpananPokok = simpananPokokRaw.toJSON();
+      if (!simpananPokok.keterangan || String(simpananPokok.keterangan).trim() === '') {
+        const settledTrx = simpananPokok.transaksi?.find(t => t.status === 'settlement');
+        if (settledTrx) {
+          const channel = settledTrx.payment_type ? ` (${String(settledTrx.payment_type).replace(/_/g, ' ').toUpperCase()})` : '';
+          simpananPokok.keterangan = `Pembayaran Midtrans${channel}`;
+        }
+      }
+    }
+
     // 2. Seluruh riwayat Simpanan Wajib (terurut periode terbaru)
-    const simpananWajib = await Simpanan.findAll({
+    const simpananWajibRaw = await Simpanan.findAll({
       where: { anggota_id: anggota.anggota_id, jenis: 'wajib' },
+      include: [{
+        model: Transaksi,
+        as: 'transaksi',
+        attributes: ['transaksi_id', 'tipe', 'payment_type', 'midtrans_order_id', 'status', 'paid_at']
+      }],
       order: [
         ['periode', 'DESC'],
         ['created_at', 'DESC']
       ]
+    });
+
+    const simpananWajib = simpananWajibRaw.map(s => {
+      const plain = s.toJSON();
+      if (!plain.keterangan || String(plain.keterangan).trim() === '') {
+        const settledTrx = plain.transaksi?.find(t => t.status === 'settlement');
+        if (settledTrx) {
+          const channel = settledTrx.payment_type ? ` (${String(settledTrx.payment_type).replace(/_/g, ' ').toUpperCase()})` : '';
+          plain.keterangan = `Pembayaran Midtrans${channel}`;
+        }
+      }
+      return plain;
     });
 
     // 3. Hitung akumulasi yang lunas (pending tidak dihitung ke saldo simpanan)
@@ -84,11 +118,18 @@ exports.getMonitoring = async (req, res) => {
       where.periode = periode.trim();
     }
 
-    const include = [{
-      model: Anggota,
-      as: 'anggota',
-      attributes: ['anggota_id', 'nama_lengkap', 'no_anggota', 'nip_nik', 'unit_kerja', 'status_keanggotaan']
-    }];
+    const include = [
+      {
+        model: Anggota,
+        as: 'anggota',
+        attributes: ['anggota_id', 'nama_lengkap', 'no_anggota', 'nip_nik', 'unit_kerja', 'status_keanggotaan']
+      },
+      {
+        model: Transaksi,
+        as: 'transaksi',
+        attributes: ['transaksi_id', 'tipe', 'payment_type', 'midtrans_order_id', 'status', 'paid_at']
+      }
+    ];
 
     if (search && search.trim() !== '') {
       include[0].where = {
@@ -103,12 +144,26 @@ exports.getMonitoring = async (req, res) => {
     const { count, rows } = await Simpanan.findAndCountAll({
       where,
       include,
+      distinct: true,
       order: [
         ['created_at', 'DESC'],
         ['simpanan_id', 'DESC']
       ],
       limit: parseInt(limit),
       offset
+    });
+
+    // Format rows to ensure keterangan reflects actual transaction evidence
+    const formattedRows = rows.map(r => {
+      const plain = r.toJSON();
+      if (!plain.keterangan || String(plain.keterangan).trim() === '') {
+        const settledTrx = plain.transaksi?.find(t => t.status === 'settlement');
+        if (settledTrx) {
+          const channel = settledTrx.payment_type ? ` (${String(settledTrx.payment_type).replace(/_/g, ' ').toUpperCase()})` : '';
+          plain.keterangan = `Pembayaran Midtrans${channel}`;
+        }
+      }
+      return plain;
     });
 
     // Summary kalkulasi
@@ -123,7 +178,7 @@ exports.getMonitoring = async (req, res) => {
     });
 
     res.json({
-      simpanan: rows,
+      simpanan: formattedRows,
       totalSimpananLunas,
       summary: {
         totalSimpananLunas,

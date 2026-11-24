@@ -1,6 +1,7 @@
 import axios, { type AxiosRequestConfig, type InternalAxiosRequestConfig, type AxiosError } from 'axios';
 
 const API_URL = 'http://localhost:5000/api';
+export const UPLOAD_BASE_URL = `${API_URL.replace('/api', '')}/uploads`;
 
 const api = axios.create({
   baseURL: API_URL,

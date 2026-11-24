@@ -1,0 +1,109 @@
+/* Styles for Buku Anggota Printable Document */
+
+.buku-anggota-print-container {
+  display: none;
+}
+
+@media print {
+  * {
+    margin: 0;
+    padding: 0;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body, html {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt !important;
+  }
+
+  /* Hide app navigation and screen-only elements */
+  .sidebar,
+  .topbar,
+  .page-header,
+  .screen-only,
+  .btn,
+  .nav-tabs,
+  .card,
+  header,
+  nav,
+  aside {
+    display: none !important;
+  }
+
+  .main-content,
+  .page-content,
+  .app-layout,
+  .dashboard-layout {
+    background-color: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+  }
+
+  .buku-anggota-print-container {
+    display: block !important;
+    width: 100% !important;
+    padding: 10mm 15mm 10mm 15mm !important;
+    box-sizing: border-box !important;
+    font-family: "Times New Roman", Times, serif !important;
+    color: #000000 !important;
+    background-color: #ffffff !important;
+  }
+
+  .buku-anggota-print-container table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+
+  .buku-table-bordered th,
+  .buku-table-bordered td {
+    border: 1px solid #000000 !important;
+    padding: 4px 6px !important;
+    font-size: 9.5pt !important;
+  }
+
+  .buku-table-bordered th {
+    background-color: #f0f0f0 !important;
+    font-weight: bold !important;
+    text-align: center !important;
+  }
+
+  /* Tabel panjang (mis. angsuran) yang berlanjut ke halaman berikutnya:
+     - header diulang di setiap halaman,
+     - footer (jika ada) tidak diulang,
+     - baris tidak dipotong di batas halaman.
+     Tabel tidak dipaksa muat satu halaman agar ukuran font tetap terbaca. */
+  .buku-table-bordered {
+    page-break-inside: auto;
+    break-inside: auto;
+  }
+
+  .buku-table-bordered thead {
+    display: table-header-group !important;
+  }
+
+  .buku-table-bordered tfoot {
+    display: table-footer-group !important;
+  }
+
+  .buku-table-bordered tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .buku-print-section {
+    margin-bottom: 14px !important;
+    page-break-inside: auto !important;
+  }
+
+  .buku-print-keep-together {
+    page-break-inside: avoid !important;
+  }
+
+  @page {
+    size: A4 portrait;
+    margin: 8mm 10mm 8mm 10mm;
+  }
+}

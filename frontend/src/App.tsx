@@ -35,6 +35,8 @@ import DaftarPengunduranPage from './pages/pengunduran-diri/DaftarPengunduranPag
 import LaporanPage from './pages/laporan/LaporanPage';
 import PengaturanPage from './pages/pengaturan/PengaturanPage';
 import MigrasiAnggotaPage from './pages/anggota/MigrasiAnggotaPage';
+import KelolaAkunPage from './pages/admin/KelolaAkunPage';
+import BukuAnggotaPage from './pages/anggota/BukuAnggotaPage';
 
 const App: React.FC = () => {
   return (
@@ -54,6 +56,8 @@ const App: React.FC = () => {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
           <Route path="/aktivasi/:token" element={<AktivasiAkunPage />} />
+          <Route path="/pendaftaran/status/:token" element={<StatusPendaftaranPage />} />
+          <Route path="/pendaftaran/lacak" element={<StatusPendaftaranPage />} />
           <Route path="/" element={<LandingPage />} />
 
           {/* Protected Routes inside MainLayout */}
@@ -61,12 +65,18 @@ const App: React.FC = () => {
             {/* Common Routes */}
             <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
             <Route path="/ubah-password" element={<ProtectedRoute><UbahPasswordPage /></ProtectedRoute>} />
-            <Route path="/profil" element={<ProtectedRoute roles={['anggota', 'bendahara', 'ketua']}><ProfilPage /></ProtectedRoute>} />
+            <Route path="/profil" element={<ProtectedRoute roles={['anggota', 'bendahara', 'ketua', 'admin']}><ProfilPage /></ProtectedRoute>} />
+            
+            {/* Admin Routes */}
+            <Route path="/kelola-akun" element={<Navigate to="/kelola-akun/anggota" replace />} />
+            <Route path="/kelola-akun/:tab" element={<ProtectedRoute roles={['admin']}><KelolaAkunPage /></ProtectedRoute>} />
             
             {/* Calon Anggota Routes */}
             <Route path="/pendaftaran/status" element={<ProtectedRoute roles={['anggota']}><StatusPendaftaranPage /></ProtectedRoute>} />
             
             {/* Anggota Routes */}
+            <Route path="/buku-anggota" element={<ProtectedRoute roles={['anggota', 'bendahara', 'ketua', 'admin']}><BukuAnggotaPage /></ProtectedRoute>} />
+            <Route path="/anggota/:id/buku" element={<ProtectedRoute roles={['bendahara', 'ketua', 'admin']}><BukuAnggotaPage /></ProtectedRoute>} />
             <Route path="/simpanan" element={<ProtectedRoute roles={['anggota']}><SimpananPage /></ProtectedRoute>} />
             <Route path="/pinjaman" element={<ProtectedRoute roles={['anggota']}><PinjamanPage /></ProtectedRoute>} />
             <Route path="/angsuran" element={<ProtectedRoute roles={['anggota']}><AngsuranPage /></ProtectedRoute>} />
@@ -78,8 +88,8 @@ const App: React.FC = () => {
             <Route path="/simpanan/monitoring" element={<ProtectedRoute roles={['bendahara']}><MonitoringSimpananPage /></ProtectedRoute>} />
             <Route path="/pinjaman/daftar" element={<ProtectedRoute roles={['bendahara']}><DaftarPinjamanPage /></ProtectedRoute>} />
             <Route path="/angsuran/monitoring" element={<ProtectedRoute roles={['bendahara', 'ketua']}><MonitoringAngsuranPage /></ProtectedRoute>} />
-            <Route path="/pengunduran-diri/daftar" element={<ProtectedRoute roles={['bendahara']}><DaftarPengunduranPage /></ProtectedRoute>} />
-            <Route path="/laporan" element={<ProtectedRoute roles={['bendahara']}><LaporanPage /></ProtectedRoute>} />
+            <Route path="/pengunduran-diri/daftar" element={<ProtectedRoute roles={['bendahara', 'ketua']}><DaftarPengunduranPage /></ProtectedRoute>} />
+            <Route path="/laporan" element={<ProtectedRoute roles={['bendahara', 'ketua']}><LaporanPage /></ProtectedRoute>} />
             <Route path="/pengaturan" element={<ProtectedRoute roles={['bendahara']}><PengaturanPage /></ProtectedRoute>} />
             <Route path="/migrasi-anggota" element={<ProtectedRoute roles={['bendahara']}><MigrasiAnggotaPage /></ProtectedRoute>} />
 

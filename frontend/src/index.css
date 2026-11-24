@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap');
+﻿@import url('https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap');
 
 :root {
   /* Color System */
@@ -925,4 +925,168 @@ tr:last-child td {
 }
 @media screen {
   .print-only { display: none !important; }
+}
+
+/* =====================================================================
+   RESPONSIVE (tablet & mobile)
+   ===================================================================== */
+
+/* Tombol hamburger & backdrop: tersembunyi di desktop */
+.topbar-menu-btn {
+  display: none;
+  width: 40px;
+  height: 40px;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.topbar-menu-btn:hover { background: var(--bg-surface-warm); }
+
+.sidebar-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 99;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+img, canvas, video { max-width: 100%; }
+
+/* ---------- Tablet & di bawahnya (<= 992px): sidebar off-canvas ---------- */
+@media (max-width: 992px) {
+  .sidebar {
+    transform: translateX(-100%);
+    width: min(280px, 85vw);
+    z-index: 1001;
+    box-shadow: none;
+  }
+  .sidebar.open {
+    transform: translateX(0);
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.3);
+  }
+  .sidebar-backdrop { display: block; pointer-events: none; z-index: 1000; }
+  .sidebar-backdrop.show { opacity: 1; pointer-events: auto; }
+
+  .main-content { margin-left: 0; }
+  .topbar { left: 0; padding: 0 16px; }
+  .topbar-menu-btn { display: inline-flex; }
+  .page-content { padding: 24px; }
+}
+
+/* ---------- Mobile (<= 768px) ---------- */
+@media (max-width: 768px) {
+  .page-content { padding: 16px; }
+  .page-header { margin-bottom: 20px; }
+  .page-title { font-size: 20px; }
+
+  .topbar { padding: 0 12px; }
+  .topbar-title {
+    font-size: 14px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 52vw;
+  }
+  .topbar-right { gap: 8px; }
+
+  .notification-panel {
+    position: fixed;
+    top: calc(var(--topbar-height) + 8px);
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: 70vh;
+  }
+
+  /* Tabel: jangan menyusut, geser horizontal */
+  .table-container table,
+  .table-responsive table { min-width: 640px; }
+  .table-container th, .table-container td,
+  .table-responsive th, .table-responsive td { white-space: nowrap; }
+  .table-container td.truncate { white-space: normal; min-width: 180px; }
+
+  /* Grid inline "1fr 1fr" pada form/halaman -> 1 kolom */
+  [style*="grid-template-columns: 1fr 1fr"],
+  [style*="grid-template-columns:1fr 1fr"],
+  [style*="grid-template-columns: auto auto"] {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Kontrol filter/pencarian selebar layar */
+  select.form-select[style*="width"],
+  .form-select[style*="width"],
+  input.form-input[style*="width"] { width: 100% !important; max-width: 100%; }
+  [style*="min-width: 2"] { min-width: 0 !important; }
+
+  .modal { width: 94%; padding: 16px; }
+  .modal-overlay { padding: 8px; }
+  .card { padding: 16px; }
+
+  /* Tombol aksi tidak overflow */
+  .btn { white-space: normal; }
+  .page-header[style*="flex"], .card-header { flex-wrap: wrap; gap: 8px; }
+}
+
+/* ---------- HP kecil (<= 480px) ---------- */
+@media (max-width: 480px) {
+  .page-content { padding: 12px; }
+  .stat-card { padding: 14px; }
+  .modal .btn, .modal-footer .btn { flex: 1; }
+  .topbar-title { max-width: 40vw; }
+}
+
+/* Input dengan ikon (InputWithIcon) */
+.input-icon-wrap { position: relative; }
+.input-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 18px; display: flex; pointer-events: none; }
+.input-icon-btn { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 18px; display: flex; }
+.form-section-title { margin: 0 0 8px; font-size: 16px; }
+.form-section-divider { border-color: var(--border-color); margin-bottom: 16px; }
+
+/* =====================================================================
+   PROFIL DI TOPBAR (dropdown)
+   ===================================================================== */
+.topbar-profile-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 4px 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: var(--transition);
+}
+.topbar-profile-btn:hover { background: var(--bg-surface-warm); border-color: var(--border-color); }
+.topbar-profile-name { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; text-align: left; }
+.topbar-profile-fullname {
+  font-size: 13px; font-weight: 600; color: var(--text-primary);
+  max-width: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.topbar-profile-role { font-size: 11px; color: var(--text-muted, var(--text-secondary)); }
+.topbar-profile-chevron { color: var(--text-secondary); font-size: 14px; }
+
+.profile-menu { min-width: 260px; padding: 0 0 8px; }
+.profile-menu-header { display: flex; align-items: center; gap: 12px; padding: 16px; background: var(--bg-surface-warm); }
+.profile-menu-name {
+  font-size: 14px; font-weight: 700; color: var(--text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px;
+}
+.profile-menu-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.profile-menu .dropdown-divider { margin: 0 0 8px; }
+.profile-menu .dropdown-divider + .dropdown-item { margin-top: 0; }
+
+@media (max-width: 768px) {
+  .topbar-profile-name, .topbar-profile-chevron { display: none; }
+  .topbar-profile-btn { padding: 2px; }
+  .profile-menu { position: fixed; top: calc(var(--topbar-height) + 8px); right: 8px; min-width: 240px; }
 }

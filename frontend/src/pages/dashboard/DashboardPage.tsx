@@ -1,9 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import api from '../../api/axios';
+import { dashboardService, pendaftaranService, pembayaranService } from '../../services';
 import toast from 'react-hot-toast';
-import { HiOutlineUserGroup, HiOutlineCash, HiOutlineCreditCard, HiOutlineCalendar, HiOutlineClipboardCheck, HiOutlineArrowRight, HiOutlineExclamationCircle } from 'react-icons/hi';
+import { 
+  HiOutlineUserGroup, HiOutlineCash, HiOutlineCreditCard, HiOutlineCalendar, 
+  HiOutlineClipboardCheck, HiOutlineArrowRight, HiOutlineExclamationCircle,
+  HiOutlineShieldCheck, HiOutlineUserCircle, HiOutlineUserAdd 
+} from 'react-icons/hi';
 
 declare global {
   interface Window {
@@ -69,6 +73,7 @@ export interface DashboardData {
   totalDisetujuiBulanIni?: number;
   pinjamanMenungguApproval?: PinjamanDashboardKetua[];
   riwayatApproval?: PinjamanDashboardKetua[];
+  [key: string]: any;
 }
 
 export interface PendaftaranStatusDashboard {
@@ -91,13 +96,13 @@ const DashboardPage = () => {
 
   const fetchDashboard = async () => {
     try {
-      const res = await api.get('/dashboard');
+      const res = await dashboardService.getDashboard();
       setData(res.data.data);
 
       // For calon anggota, also fetch pendaftaran status
       if (user?.role === 'anggota') {
         try {
-          const resPend = await api.get('/pendaftaran/status');
+          const resPend = await pendaftaranService.getStatus();
           setPendaftaran(resPend.data.pendaftaran);
           if (resPend.data.nominal_simpanan_pokok) {
             setNominalPokok(resPend.data.nominal_simpanan_pokok);
@@ -134,7 +139,7 @@ const DashboardPage = () => {
   const handleBayarSimpananPokok = async () => {
     setSubmitting(true);
     try {
-      const res = await api.post('/pendaftaran/bayar-pokok');
+      const res = await pendaftaranService.bayarPokok();
       const { snapToken, orderId } = res.data;
       
       if (window.snap) {
@@ -144,7 +149,7 @@ const DashboardPage = () => {
             // Manual sync since webhook might not reach localhost
             if (orderId) {
               try {
-                await api.post('/pembayaran/sync', { order_id: orderId });
+                await pembayaranService.syncPayment(orderId);
               } catch(e) { console.error('Sync failed', e); }
             }
             fetchDashboard(); 
@@ -356,10 +361,10 @@ const DashboardPage = () => {
       <div>
         <div className="page-header">
           <h1 className="page-title">Dashboard Ketua</h1>
-          <p className="page-subtitle">Persetujuan pengajuan pinjaman anggota dan riwayat persetujuan Anda.</p>
+          <p className="page-subtitle">Ringkasan aktivitas koperasi, persetujuan pengajuan pinjaman, dan riwayat persetujuan Anda.</p>
         </div>
 
-        <div className="grid grid-3" style={{ marginBottom: 32 }}>
+        <div className="grid grid-3" style={{ marginBottom: 32, rowGap: 20 }}>
           <div className="stat-card hover-card" onClick={() => navigate('/pinjaman/approval')}>
             <div className="stat-icon" style={{ background: 'var(--warning-light)', color: 'var(--warning)' }}><HiOutlineClipboardCheck /></div>
             <div className="stat-value">{data?.totalMenunggu || 0}</div>
@@ -369,6 +374,26 @@ const DashboardPage = () => {
             <div className="stat-icon" style={{ background: 'var(--success-light)', color: 'var(--success)' }}><HiOutlineCash /></div>
             <div className="stat-value">{data?.totalDisetujuiBulanIni || 0}</div>
             <div className="stat-label">Disetujui Bulan Ini</div>
+          </div>
+          <div className="stat-card hover-card" onClick={() => navigate('/laporan')}>
+            <div className="stat-icon" style={{ background: 'var(--success-light)', color: 'var(--success)' }}><HiOutlineUserGroup /></div>
+            <div className="stat-value">{data?.totalAnggotaAktif || 0}</div>
+            <div className="stat-label">Anggota Aktif</div>
+          </div>
+          <div className="stat-card hover-card" onClick={() => navigate('/laporan')}>
+            <div className="stat-icon" style={{ background: 'var(--info-light)', color: 'var(--info)' }}><HiOutlineCash /></div>
+            <div className="stat-value">{formatRupiah(data?.totalSimpananMasuk)}</div>
+            <div className="stat-label">Total Simpanan Masuk</div>
+          </div>
+          <div className="stat-card hover-card" onClick={() => navigate('/laporan')}>
+            <div className="stat-icon" style={{ background: 'var(--info-light)', color: 'var(--info)' }}><HiOutlineCreditCard /></div>
+            <div className="stat-value">{formatRupiah(data?.totalPinjamanAktif)}</div>
+            <div className="stat-label">Total Pinjaman Aktif</div>
+          </div>
+          <div className="stat-card hover-card" onClick={() => navigate('/pengunduran-diri/daftar')}>
+            <div className="stat-icon" style={{ background: 'var(--warning-light)', color: 'var(--warning)' }}><HiOutlineArrowRight /></div>
+            <div className="stat-value">{data?.pengunduranDiriMenunggu || 0}</div>
+            <div className="stat-label">Pengunduran Diri Menunggu</div>
           </div>
         </div>
 
@@ -466,6 +491,219 @@ const DashboardPage = () => {
                       </td>
                     </tr>
                   ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Dashboard Admin
+  if (user?.role === 'admin') {
+    return (
+      <div>
+        <div className="page-header" style={{ marginBottom: 24 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6 }}>
+            <span style={{ fontSize: 28 }}>🛡️</span>
+            <div>
+              <h1 className="page-title" style={{ margin: 0 }}>Dashboard Administrator</h1>
+              <p className="page-subtitle" style={{ margin: 0 }}>
+                Pusat pengelolaan akun anggota, bendahara, dan ketua koperasi SIMKOP FT UNAND
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* STATISTIK UTAMA AKUN */}
+        <div className="grid grid-4" style={{ marginBottom: 28, gap: 16 }}>
+          <div className="stat-card">
+            <div className="stat-icon" style={{ background: '#ede9fe', color: '#6d28d9' }}>
+              <HiOutlineShieldCheck />
+            </div>
+            <div className="stat-value">{data?.totalSemuaAkun || 0}</div>
+            <div className="stat-label">Total Semua Akun</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+              Terdaftar di SIMKOP
+            </div>
+          </div>
+
+          <div className="stat-card hover-card" onClick={() => navigate('/kelola-akun/anggota')} style={{ cursor: 'pointer' }}>
+            <div className="stat-icon" style={{ background: 'var(--success-light, #dcfce7)', color: 'var(--success, #16a34a)' }}>
+              <HiOutlineUserGroup />
+            </div>
+            <div className="stat-value">{data?.totalAnggota || 0}</div>
+            <div className="stat-label">Akun Anggota</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+              <span style={{ color: '#16a34a', fontWeight: 600 }}>{data?.totalAnggotaAktif || 0} aktif</span> · {data?.totalAnggotaBelumAktivasi || 0} belum aktivasi
+            </div>
+          </div>
+
+          <div className="stat-card hover-card" onClick={() => navigate('/kelola-akun/bendahara')} style={{ cursor: 'pointer' }}>
+            <div className="stat-icon" style={{ background: '#e0f2fe', color: '#0284c7' }}>
+              <HiOutlineCash />
+            </div>
+            <div className="stat-value">{data?.totalBendahara || 0}</div>
+            <div className="stat-label">Akun Bendahara</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+              <span style={{ color: '#0284c7', fontWeight: 600 }}>{data?.totalBendaharaAktif || 0} aktif</span>
+            </div>
+          </div>
+
+          <div className="stat-card hover-card" onClick={() => navigate('/kelola-akun/ketua')} style={{ cursor: 'pointer' }}>
+            <div className="stat-icon" style={{ background: '#fef3c7', color: '#d97706' }}>
+              <HiOutlineUserCircle />
+            </div>
+            <div className="stat-value">{data?.totalKetua || 0}</div>
+            <div className="stat-label">Akun Ketua</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+              <span style={{ color: '#d97706', fontWeight: 600 }}>{data?.totalKetuaAktif || 0} aktif</span>
+            </div>
+          </div>
+        </div>
+
+        {/* PINTASAN MANAJEMEN AKUN */}
+        <div style={{ marginBottom: 28 }}>
+          <h3 style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 14 }}>
+            Menu Pengelolaan Akun
+          </h3>
+          <div className="grid grid-3" style={{ gap: 16 }}>
+            <div 
+              className="card hover-card" 
+              onClick={() => navigate('/kelola-akun/anggota')}
+              style={{ cursor: 'pointer', padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+            >
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                  <div style={{ width: 40, height: 40, borderRadius: 10, background: '#dcfce7', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>
+                    <HiOutlineUserGroup />
+                  </div>
+                  <div>
+                    <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>Kelola Akun Anggota</h4>
+                    <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>Status aktivasi, token & reset password</p>
+                  </div>
+                </div>
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
+                  Pantau aktivasi akun anggota baru/lama, buat tautan aktivasi WhatsApp, serta reset password anggota koperasi.
+                </p>
+              </div>
+              <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--primary-600)', fontSize: 13, fontWeight: 600 }}>
+                Buka Akun Anggota <HiOutlineArrowRight />
+              </div>
+            </div>
+
+            <div 
+              className="card hover-card" 
+              onClick={() => navigate('/kelola-akun/bendahara')}
+              style={{ cursor: 'pointer', padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+            >
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                  <div style={{ width: 40, height: 40, borderRadius: 10, background: '#e0f2fe', color: '#0284c7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>
+                    <HiOutlineCash />
+                  </div>
+                  <div>
+                    <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>Kelola Akun Bendahara</h4>
+                    <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>Akun operasional keuangan</p>
+                  </div>
+                </div>
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
+                  Buat akun Bendahara baru, atur kredensial login, reset password, dan kelola status akses operasional.
+                </p>
+              </div>
+              <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--primary-600)', fontSize: 13, fontWeight: 600 }}>
+                Buka Akun Bendahara <HiOutlineArrowRight />
+              </div>
+            </div>
+
+            <div 
+              className="card hover-card" 
+              onClick={() => navigate('/kelola-akun/ketua')}
+              style={{ cursor: 'pointer', padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+            >
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                  <div style={{ width: 40, height: 40, borderRadius: 10, background: '#fef3c7', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>
+                    <HiOutlineUserCircle />
+                  </div>
+                  <div>
+                    <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>Kelola Akun Ketua</h4>
+                    <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>Akun pimpinan & approval</p>
+                  </div>
+                </div>
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
+                  Buat akun Ketua baru, ubah data kontak, reset password login, dan atur status keaktifan akun pimpinan.
+                </p>
+              </div>
+              <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--primary-600)', fontSize: 13, fontWeight: 600 }}>
+                Buka Akun Ketua <HiOutlineArrowRight />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* TABEL PENGGUNA TERBARU */}
+        <div className="card">
+          <div className="card-header flex justify-between items-center">
+            <h3 className="card-title">Pengguna Terdaftar Terbaru</h3>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>8 Akun Terakhir</span>
+          </div>
+          <div className="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th style={{ width: 50, textAlign: 'center' }}>No</th>
+                  <th>Nama Lengkap</th>
+                  <th>Email</th>
+                  <th>Peran (Role)</th>
+                  <th style={{ textAlign: 'center' }}>Status</th>
+                  <th>Terdaftar</th>
+                  <th style={{ textAlign: 'center' }}>Kelola</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!data?.penggunaTerbaru || data.penggunaTerbaru.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
+                      Belum ada data pengguna.
+                    </td>
+                  </tr>
+                ) : (
+                  data.penggunaTerbaru.map((u: any, idx: number) => {
+                    const roleName = u.userRole?.nama_role?.toLowerCase() || (u.role_id === 1 ? 'anggota' : u.role_id === 2 ? 'bendahara' : u.role_id === 3 ? 'ketua' : 'admin');
+                    const targetTab = roleName === 'bendahara' ? 'bendahara' : roleName === 'ketua' ? 'ketua' : 'anggota';
+
+                    return (
+                      <tr key={u.user_id} className="hover-row">
+                        <td style={{ textAlign: 'center' }}>{idx + 1}</td>
+                        <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                          {u.nama_lengkap || '-'}
+                        </td>
+                        <td>{u.email}</td>
+                        <td>
+                          <span className={`badge ${roleName === 'admin' ? 'badge-dark' : roleName === 'bendahara' ? 'badge-primary' : roleName === 'ketua' ? 'badge-warning' : 'badge-success'}`}>
+                            {roleName.toUpperCase()}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'center' }}>
+                          <span className={`badge ${u.is_active ? 'badge-success' : 'badge-danger'}`}>
+                            {u.is_active ? 'Aktif' : 'Nonaktif'}
+                          </span>
+                        </td>
+                        <td>{new Date(u.created_at).toLocaleDateString('id-ID')}</td>
+                        <td style={{ textAlign: 'center' }}>
+                          <button
+                            onClick={() => navigate(`/kelola-akun/${targetTab}`)}
+                            className="btn btn-sm btn-secondary"
+                            style={{ fontSize: 12 }}
+                          >
+                            Kelola
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

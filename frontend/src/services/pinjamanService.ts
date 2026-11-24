@@ -1,0 +1,33 @@
+import api from '../api/axios';
+
+export const pinjamanService = {
+  getPinjamanSaya: <T = any>() => api.get<T>('/pinjaman/saya'),
+
+  getDaftar: <T = any>(params?: Record<string, unknown>) =>
+    api.get<T>('/pinjaman/daftar', { params }),
+
+  getById: <T = any>(id: number | string) => api.get<T>(`/pinjaman/${id}`),
+
+  ajukan: (payload: Record<string, unknown>) =>
+    api.post('/pinjaman/ajukan', payload),
+
+  review: (
+    id: number | string,
+    payload: { catatan: string; action: 'teruskan' | 'tolak' }
+  ) => api.put(`/pinjaman/${id}/review`, payload),
+
+  approve: (
+    id: number | string,
+    payload: { catatan: string; tanda_tangan: string | null }
+  ) => api.put(`/pinjaman/${id}/approve`, payload),
+
+  reject: (
+    id: number | string,
+    payload: { catatan: string; tanda_tangan: string | null }
+  ) => api.put(`/pinjaman/${id}/reject`, payload),
+
+  cairkan: (id: number | string, formData: FormData) =>
+    api.put(`/pinjaman/${id}/cairkan`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+};

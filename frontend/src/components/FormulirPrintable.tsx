@@ -2,9 +2,11 @@ import React from 'react';
 
 export interface FormulirData {
   nama_lengkap?: string | null;
+  jenis_kelamin?: string | null;
   nip_nik?: string | null;
   tempat_lahir?: string | null;
   tanggal_lahir?: string | null;
+  status_kepegawaian?: string | null;
   pangkat_golongan?: string | null;
   alamat?: string | null;
   no_telepon?: string | null;
@@ -87,6 +89,13 @@ const FormulirPrintable: React.FC<FormulirPrintableProps> = ({ form, signatureDa
               <td style={tdStyle}>{form?.nama_lengkap || '.......................................................................'}</td>
             </tr>
             <tr>
+              <td style={tdStyle}>Jenis Kelamin</td>
+              <td style={tdStyle}>:</td>
+              <td style={tdStyle}>
+                {form?.jenis_kelamin === 'L' ? 'Laki-laki' : form?.jenis_kelamin === 'P' ? 'Perempuan' : '.......................................................................'}
+              </td>
+            </tr>
+            <tr>
               <td style={tdStyle}>NIP / NIK</td>
               <td style={tdStyle}>:</td>
               <td style={tdStyle}>{form?.nip_nik || '.......................................................................'}</td>
@@ -96,6 +105,13 @@ const FormulirPrintable: React.FC<FormulirPrintableProps> = ({ form, signatureDa
               <td style={tdStyle}>:</td>
               <td style={tdStyle}>
                 {form?.tempat_lahir ? `${form.tempat_lahir}, ${formatDate(form.tanggal_lahir)}` : '.......................................................................'}
+              </td>
+            </tr>
+            <tr>
+              <td style={tdStyle}>Status Kepegawaian</td>
+              <td style={tdStyle}>:</td>
+              <td style={tdStyle}>
+                {form?.status_kepegawaian === 'pns' ? 'PNS' : form?.status_kepegawaian === 'non_pns' ? 'Non-PNS' : '-'}
               </td>
             </tr>
             <tr>

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams, Link } from 'react-router-dom';
 import SignatureCanvas from 'react-signature-canvas';
 import { useAuth } from '../../contexts/AuthContext';
-import api from '../../api/axios';
+import { pendaftaranService, pembayaranService, UPLOAD_BASE_URL } from '../../services';
 import toast from 'react-hot-toast';
 import { 
   HiOutlineDocumentText, 
@@ -11,7 +11,9 @@ import {
   HiOutlineIdentification, 
   HiOutlineUpload, 
   HiOutlineCheckCircle,
-  HiOutlinePencilAlt
+  HiOutlinePencilAlt,
+  HiOutlineSearch,
+  HiOutlineMail
 } from 'react-icons/hi';
 
 declare global {
@@ -52,6 +54,21 @@ interface DokumenData {
   tanda_tangan?: string;
 }
 
+interface SimpananStatusData {
+  status: string;
+  nominal?: number;
+  order_id?: string | null;
+  snap_token?: string | null;
+  paid_at?: string | null;
+}
+
+interface DokumenStatusData {
+  ktp?: boolean;
+  sk_kerja?: boolean;
+  tanda_tangan?: boolean;
+  pendukung?: boolean;
+}
+
 interface PendaftaranStatusData {
   status: string;
   catatan_verifikasi?: string;
@@ -84,8 +101,17 @@ interface FilesState {
 const StatusPendaftaranPage = () => {
   const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
+  const { token: urlToken } = useParams<{ token?: string }>();
+  const activeToken = urlToken || localStorage.getItem('tracking_token');
+
   const [pendaftaran, setPendaftaran] = useState<PendaftaranStatusData | null>(null);
   const [anggota, setAnggota] = useState<AnggotaData | null>(null);
+  const [simpananStatus, setSimpananStatus] = useState<SimpananStatusData | null>(null);
+  const [dokumenStatus, setDokumenStatus] = useState<DokumenStatusData | null>(null);
+  const [trackingTokenError, setTrackingTokenError] = useState<string | null>(null);
+  const [requestIdentifier, setRequestIdentifier] = useState('');
+  const [requestSending, setRequestSending] = useState(false);
+  const [requestSentMessage, setRequestSentMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -112,43 +138,97 @@ const StatusPendaftaranPage = () => {
 
   useEffect(() => { 
     fetchStatus(); 
-  }, []);
+  }, [urlToken]);
 
   const fetchStatus = async () => {
     try {
-      const res = await api.get('/pendaftaran/status');
-      const pendaftaranData = res.data.pendaftaran;
-      const anggotaData = res.data.anggota;
-      
-      setPendaftaran(pendaftaranData);
-      setAnggota(anggotaData);
-
-      if (anggotaData) {
-        setFormData({
-          nama_lengkap: anggotaData.nama_lengkap || '',
-          jenis_kelamin: anggotaData.jenis_kelamin || '',
-          nip_nik: anggotaData.nip_nik || '',
-          tempat_lahir: anggotaData.tempat_lahir || '',
-          tanggal_lahir: anggotaData.tanggal_lahir || '',
-          pangkat_golongan: anggotaData.pangkat_golongan || '',
-          jabatan: anggotaData.jabatan || '',
-          status_kepegawaian: anggotaData.status_kepegawaian || '',
-          alamat: anggotaData.alamat || '',
-          no_telepon: anggotaData.no_telepon || anggotaData.no_hp || '',
-          unit_kerja: anggotaData.unit_kerja || ''
+      if (activeToken) {
+        const res = await pendaftaranService.getTrack(activeToken);
+        const data = res.data;
+        setPendaftaran({
+          status: data.status_pendaftaran,
+          catatan_verifikasi: data.catatan_verifikasi,
+          catatan_perbaikan: data.catatan_verifikasi,
+          submitted_at: data.pendaftaran?.submitted_at
         });
-      }
+        setAnggota(data.pendaftaran);
+        setSimpananStatus(data.simpanan_pokok);
+        setDokumenStatus(data.dokumen_status);
+        setTrackingTokenError(null);
 
-      // If document has signature, default mode to keep
-      if (pendaftaranData?.dokumen?.tanda_tangan) {
-        setSignatureMode('keep');
+        if (data.pendaftaran) {
+          setFormData({
+            nama_lengkap: data.pendaftaran.nama_lengkap || '',
+            jenis_kelamin: data.pendaftaran.jenis_kelamin || '',
+            nip_nik: data.pendaftaran.nip_nik || '',
+            tempat_lahir: data.pendaftaran.tempat_lahir || '',
+            tanggal_lahir: data.pendaftaran.tanggal_lahir || '',
+            pangkat_golongan: data.pendaftaran.pangkat_golongan || '',
+            jabatan: data.pendaftaran.jabatan || '',
+            status_kepegawaian: data.pendaftaran.status_kepegawaian || '',
+            alamat: data.pendaftaran.alamat || '',
+            no_telepon: data.pendaftaran.no_telepon || data.pendaftaran.no_hp || '',
+            unit_kerja: data.pendaftaran.unit_kerja || ''
+          });
+        }
+      } else if (user) {
+        const res = await pendaftaranService.getStatus();
+        const pendaftaranData = res.data.pendaftaran;
+        const anggotaData = res.data.anggota;
+        
+        setPendaftaran(pendaftaranData);
+        setAnggota(anggotaData);
+
+        if (anggotaData) {
+          setFormData({
+            nama_lengkap: anggotaData.nama_lengkap || '',
+            jenis_kelamin: anggotaData.jenis_kelamin || '',
+            nip_nik: anggotaData.nip_nik || '',
+            tempat_lahir: anggotaData.tempat_lahir || '',
+            tanggal_lahir: anggotaData.tanggal_lahir || '',
+            pangkat_golongan: anggotaData.pangkat_golongan || '',
+            jabatan: anggotaData.jabatan || '',
+            status_kepegawaian: anggotaData.status_kepegawaian || '',
+            alamat: anggotaData.alamat || '',
+            no_telepon: anggotaData.no_telepon || anggotaData.no_hp || '',
+            unit_kerja: anggotaData.unit_kerja || ''
+          });
+        }
+
+        if (pendaftaranData?.dokumen?.tanda_tangan) {
+          setSignatureMode('keep');
+        } else {
+          setSignatureMode('draw');
+        }
       } else {
-        setSignatureMode('draw');
+        setTrackingTokenError('Silakan masukkan NIP/NIK atau Email terdaftar untuk menerima tautan pelacakan.');
       }
-    } catch (err) {
-      toast.error('Gagal memuat status pendaftaran');
+    } catch (err: any) {
+      if (activeToken) {
+        setTrackingTokenError(err.response?.data?.message || 'Tautan pelacakan tidak valid atau telah kedaluwarsa.');
+      } else {
+        toast.error('Gagal memuat status pendaftaran');
+      }
     } finally { 
       setLoading(false); 
+    }
+  };
+
+  const handleRequestTracking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!requestIdentifier.trim()) {
+      toast.error('Mohon masukkan NIP, NIK, atau Email terdaftar.');
+      return;
+    }
+    setRequestSending(true);
+    try {
+      const res = await pendaftaranService.requestTracking(requestIdentifier.trim());
+      setRequestSentMessage(res.data.message || 'Jika data pendaftaran ditemukan, tautan pelacakan telah dikirimkan ke email terdaftar Anda.');
+      toast.success('Permintaan tautan pelacakan berhasil diproses.');
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Gagal meminta tautan pelacakan.');
+    } finally {
+      setRequestSending(false);
     }
   };
 
@@ -184,7 +264,7 @@ const StatusPendaftaranPage = () => {
     setSubmitting(true);
     try {
       // 1. Submit text data form
-      await api.post('/pendaftaran/form', formData);
+      await pendaftaranService.submitForm(formData);
 
       // 2. Submit documents if there are new files or new signature
       const hasNewFiles = files.dokumen_ktp || files.dokumen_sk_kerja || files.dokumen_pendukung;
@@ -195,14 +275,14 @@ const StatusPendaftaranPage = () => {
         if (files.dokumen_pendukung) fd.append('dokumen_pendukung', files.dokumen_pendukung);
         if (finalSig) fd.append('tanda_tangan', finalSig);
 
-        await api.post('/pendaftaran/dokumen', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+        await pendaftaranService.uploadDokumen(fd);
       }
 
       toast.success('Pendaftaran berhasil diperbaiki dan dikirim ulang untuk ditinjau oleh Bendahara!');
       setFiles({});
       setNewSignatureData(null);
       await fetchStatus();
-      await refreshUser();
+      if (user) await refreshUser();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Gagal mengirim perbaikan pendaftaran');
     } finally {
@@ -213,7 +293,12 @@ const StatusPendaftaranPage = () => {
   const bayarSimpananPokok = async () => {
     setSubmitting(true);
     try {
-      const res = await api.post('/pendaftaran/bayar-pokok');
+      let res;
+      if (activeToken) {
+        res = await pendaftaranService.bayarPokokByTrack(activeToken);
+      } else {
+        res = await pendaftaranService.bayarPokok();
+      }
       const { snapToken, orderId } = res.data;
       
       if (window.snap) {
@@ -221,15 +306,21 @@ const StatusPendaftaranPage = () => {
           onSuccess: async () => { 
             toast.success('Pembayaran Simpanan Pokok berhasil! Pendaftaran Anda kini sedang menunggu verifikasi oleh Bendahara.'); 
             if (orderId) {
-              try { await api.post('/pembayaran/sync', { order_id: orderId }); } catch(e) {}
+              try { 
+                if (activeToken) {
+                  await pendaftaranService.syncTrackPayment(activeToken, orderId);
+                } else {
+                  await pembayaranService.syncPayment(orderId); 
+                }
+              } catch(e) {}
             }
             await fetchStatus();
-            await refreshUser(); 
+            if (user) await refreshUser(); 
           },
           onPending: () => { 
-            toast.success('Pembayaran pending. Silakan selesaikan pembayaran.'); 
+            toast.success('Pembayaran pending. Silakan selesaikan pembayaran sesuai instruksi Midtrans.'); 
             fetchStatus(); 
-            refreshUser(); 
+            if (user) refreshUser(); 
           },
           onError: () => { toast.error('Pembayaran gagal'); },
           onClose: () => { toast.error('Pembayaran dibatalkan'); }
@@ -246,16 +337,95 @@ const StatusPendaftaranPage = () => {
 
   const getDocUrl = (filename?: string) => {
     if (!filename) return '';
-    return `${api.defaults.baseURL?.replace('/api', '')}/uploads/dokumen/${filename}`;
+    return `${UPLOAD_BASE_URL}/dokumen/${filename}`;
   };
 
   if (loading) return <div className="loading-page"><div className="spinner"></div><p>Memuat status pendaftaran...</p></div>;
 
+  if (trackingTokenError && !pendaftaran) {
+    return (
+      <div className="auth-layout" style={{ minHeight: '100vh', padding: '40px 20px', alignItems: 'center' }}>
+        <div className="auth-card" style={{ maxWidth: 520, width: '100%', margin: '0 auto' }}>
+          <div className="auth-logo">
+            <h1>SIMKOP FT UNAND</h1>
+            <p>Pelacakan Pendaftaran Calon Anggota</p>
+          </div>
+
+          <div style={{ textAlign: 'center', marginBottom: 20 }}>
+            <div style={{ fontSize: 42, marginBottom: 10 }}>🔍</div>
+            <h3 style={{ color: 'var(--text-primary)', marginBottom: 8 }}>Lacak Status Pendaftaran</h3>
+            <p style={{ color: 'var(--text-secondary)', fontSize: 14 }}>
+              {trackingTokenError.includes('kedaluwarsa') || trackingTokenError.includes('tidak valid')
+                ? 'Tautan pelacakan Anda telah kedaluwarsa atau tidak valid demi keamanan. Masukkan NIP/NIK atau Email Anda untuk menerima tautan pelacakan baru.'
+                : 'Masukkan NIP/NIK atau Email yang terdaftar saat mengajukan pendaftaran keanggotaan koperasi.'}
+            </p>
+          </div>
+
+          {requestSentMessage ? (
+            <div className="card" style={{ background: 'var(--success-light)', borderColor: 'var(--success)', padding: 16, marginBottom: 20 }}>
+              <p style={{ color: 'var(--success)', fontWeight: 600, margin: 0, fontSize: 14 }}>
+                ✓ {requestSentMessage}
+              </p>
+              <p style={{ color: 'var(--text-secondary)', margin: '8px 0 0', fontSize: 13 }}>
+                Silakan periksa kotak masuk atau folder spam email Anda, lalu klik tautan yang dikirimkan untuk melanjutkan.
+              </p>
+            </div>
+          ) : (
+            <form onSubmit={handleRequestTracking}>
+              <div className="form-group">
+                <label className="form-label">Email Terdaftar</label>
+                <div style={{ position: 'relative' }}>
+                  <HiOutlineSearch style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', fontSize: 18 }} />
+                  <input
+                    type="text"
+                    className="form-input"
+                    style={{ paddingLeft: 42 }}
+                    placeholder="Contoh: email@anda.com"
+                    value={requestIdentifier}
+                    onChange={(e) => setRequestIdentifier(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+              <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={requestSending}>
+                {requestSending ? <span className="spinner spinner-sm"></span> : 'Kirim Tautan Pelacakan ke Email'}
+              </button>
+            </form>
+          )}
+
+          <div className="auth-divider"><span>atau</span></div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
+            <Link to="/login" style={{ color: 'var(--accent-primary)', fontWeight: 600 }}>
+              ← Masuk ke Akun
+            </Link>
+            <Link to="/register" style={{ color: 'var(--accent-primary)', fontWeight: 600 }}>
+              Daftar Baru →
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const status = pendaftaran?.status || 'draft';
   const catatanBendahara = pendaftaran?.catatan_verifikasi || pendaftaran?.catatan_perbaikan;
 
-  return (
+  const content = (
     <div style={{ maxWidth: 900, margin: '0 auto' }}>
+      {!user && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, paddingBottom: 16, borderBottom: '1px solid var(--border-color)' }}>
+          <div className="auth-logo" style={{ textAlign: 'left', marginBottom: 0 }}>
+            <h1 style={{ fontSize: '1.4rem', margin: 0 }}>SIMKOP FT UNAND</h1>
+            <p style={{ margin: 0, fontSize: '0.85rem' }}>Portal Pelacakan Pendaftaran Anggota</p>
+          </div>
+          <Link to="/login" className="btn btn-secondary btn-sm">
+            ← Kembali ke Login
+          </Link>
+        </div>
+      )}
+
       <div className="page-header">
         <h1 className="page-title">Status Pendaftaran</h1>
         <p className="page-subtitle">Pantau progres dan kelengkapan berkas keanggotaan Anda</p>
@@ -292,13 +462,13 @@ const StatusPendaftaranPage = () => {
           
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', background: 'var(--bg-secondary)', borderRadius: 8 }}>
             <span style={{ fontWeight: 500 }}>Dokumen</span>
-            <span>{pendaftaran?.dokumen?.foto_ktp ? '✅ Lengkap' : '⏳ Belum Lengkap'}</span>
+            <span>{dokumenStatus?.ktp || pendaftaran?.dokumen?.foto_ktp ? '✅ Lengkap' : '⏳ Belum Lengkap'}</span>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', background: 'var(--bg-secondary)', borderRadius: 8 }}>
             <span style={{ fontWeight: 500 }}>Simpanan Pokok</span>
-            <span style={{ color: status === 'menunggu_pembayaran' || status === 'draft' ? 'var(--danger)' : 'var(--success)', fontWeight: 600 }}>
-              {status === 'menunggu_pembayaran' || status === 'draft' ? '⏳ Belum Dibayar' : '✅ Lunas'}
+            <span style={{ color: (simpananStatus?.status === 'lunas' || status === 'menunggu_verifikasi' || status === 'disetujui') ? 'var(--success)' : 'var(--danger)', fontWeight: 600 }}>
+              {(simpananStatus?.status === 'lunas' || status === 'menunggu_verifikasi' || status === 'disetujui') ? '✅ Lunas' : (simpananStatus?.status === 'pending' ? '🟡 Menunggu Pembayaran' : '⏳ Belum Dibayar')}
             </span>
           </div>
 
@@ -610,6 +780,18 @@ const StatusPendaftaranPage = () => {
       )}
     </div>
   );
+
+  if (!user) {
+    return (
+      <div className="auth-layout" style={{ minHeight: '100vh', padding: '30px 20px', alignItems: 'flex-start' }}>
+        <div style={{ width: '100%' }}>
+          {content}
+        </div>
+      </div>
+    );
+  }
+
+  return content;
 };
 
 export default StatusPendaftaranPage;

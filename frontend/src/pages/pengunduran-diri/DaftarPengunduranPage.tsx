@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import api from '../../api/axios';
+import { pengunduranDiriService, UPLOAD_BASE_URL } from '../../services';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../contexts/AuthContext';
 import {
@@ -125,7 +125,7 @@ const DaftarPengunduranPage: React.FC = () => {
         params.search = searchQuery.trim();
       }
 
-      const res = await api.get('/pengunduran-diri/daftar', { params });
+      const res = await pengunduranDiriService.getDaftar(params);
       setData(res.data.pengajuan || []);
     } catch (err: any) {
       console.error('Fetch error:', err);
@@ -145,7 +145,7 @@ const DaftarPengunduranPage: React.FC = () => {
     setDetailLoading(true);
     setDetailModalOpen(true);
     try {
-      const res = await api.get(`/pengunduran-diri/${id}`);
+      const res = await pengunduranDiriService.getById(id);
       setSelectedDetail(res.data.pengajuan);
     } catch (err: any) {
       console.error('Fetch detail error:', err);
@@ -158,7 +158,7 @@ const DaftarPengunduranPage: React.FC = () => {
 
   const refreshDetail = async (id: number | string) => {
     try {
-      const res = await api.get(`/pengunduran-diri/${id}`);
+      const res = await pengunduranDiriService.getById(id);
       setSelectedDetail(res.data.pengajuan);
     } catch (err) {
       console.error('Refresh detail error:', err);
@@ -180,9 +180,10 @@ const DaftarPengunduranPage: React.FC = () => {
 
     setSubmittingAction(true);
     try {
-      const res = await api.put(`/pengunduran-diri/${id}/approve`, {
-        catatan: approveNote.trim() || 'Pengajuan disetujui. Menunggu transfer pengembalian dana simpanan.'
-      });
+      const res = await pengunduranDiriService.approve(
+        id,
+        approveNote.trim() || 'Pengajuan disetujui. Menunggu transfer pengembalian dana simpanan.'
+      );
       toast.success(res.data.message || 'Pengajuan pengunduran diri berhasil disetujui.');
       setApproveModalOpen(false);
       setApproveNote('');
@@ -208,9 +209,7 @@ const DaftarPengunduranPage: React.FC = () => {
     const id = selectedDetail.pengunduran_diri_id || selectedDetail.id;
     setSubmittingAction(true);
     try {
-      const res = await api.put(`/pengunduran-diri/${id}/reject`, {
-        catatan: rejectReason.trim()
-      });
+      const res = await pengunduranDiriService.reject(id, rejectReason.trim());
       toast.success(res.data.message || 'Pengajuan pengunduran diri ditolak.');
       setRejectModalOpen(false);
       setRejectReason('');
@@ -238,9 +237,7 @@ const DaftarPengunduranPage: React.FC = () => {
     formData.append('bukti_transfer', transferFile);
 
     try {
-      const res = await api.put(`/pengunduran-diri/${id}/transfer`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      const res = await pengunduranDiriService.uploadTransfer(id, formData);
       toast.success(res.data.message || 'Bukti transfer berhasil diunggah. Pengunduran diri selesai diproses.');
       setUploadModalOpen(false);
       setTransferFile(null);
@@ -589,13 +586,25 @@ const DaftarPengunduranPage: React.FC = () => {
                         <HiOutlineInformationCircle style={{ fontSize: 24, color: '#d97706', flexShrink: 0, marginTop: 2 }} />
                         <div>
                           <h4 style={{ margin: '0 0 4px', fontSize: 14, color: '#92400e' }}>
-                            Instruksi Bendahara: Pengembalian Dana Simpanan
+                            {isBendahara
+                              ? 'Instruksi Bendahara: Pengembalian Dana Simpanan'
+                              : 'Status: Menunggu Transfer Pengembalian Simpanan'}
                           </h4>
                           <p style={{ margin: 0, fontSize: 12.5, color: '#78350f' }}>
-                            Permohonan telah disetujui. Silakan lakukan transfer dana sebesar{' '}
-                            <strong>Rp {formatRupiah(selectedDetail.hak_pengembalian?.total_pengembalian || selectedDetail.total_simpanan_dikembalikan)}</strong>{' '}
-                            ke rekening <strong>{selectedDetail.bank_pengembalian} ({selectedDetail.no_rekening_pengembalian}) a.n. {selectedDetail.atas_nama || selectedDetail.anggota?.nama_lengkap}</strong> di luar SIMKOP.
-                            Setelah transfer berhasil, klik tombol <strong>"Upload Bukti Transfer"</strong> di bawah untuk menyelesaikan proses dan menonaktifkan status anggota.
+                            {isBendahara ? (
+                              <>
+                                Permohonan telah disetujui. Silakan lakukan transfer dana sebesar{' '}
+                                <strong>Rp {formatRupiah(selectedDetail.hak_pengembalian?.total_pengembalian || selectedDetail.total_simpanan_dikembalikan)}</strong>{' '}
+                                ke rekening <strong>{selectedDetail.bank_pengembalian} ({selectedDetail.no_rekening_pengembalian}) a.n. {selectedDetail.atas_nama || selectedDetail.anggota?.nama_lengkap}</strong> di luar SIMKOP.
+                                Setelah transfer berhasil, klik tombol <strong>"Upload Bukti Transfer"</strong> di bawah untuk menyelesaikan proses dan menonaktifkan status anggota.
+                              </>
+                            ) : (
+                              <>
+                                Permohonan telah disetujui oleh Bendahara. Menunggu proses transfer pengembalian dana simpanan sebesar{' '}
+                                <strong>Rp {formatRupiah(selectedDetail.hak_pengembalian?.total_pengembalian || selectedDetail.total_simpanan_dikembalikan)}</strong>{' '}
+                                ke rekening <strong>{selectedDetail.bank_pengembalian} ({selectedDetail.no_rekening_pengembalian}) a.n. {selectedDetail.atas_nama || selectedDetail.anggota?.nama_lengkap}</strong> beserta pengunggahan bukti transfer oleh Bendahara.
+                              </>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -617,7 +626,7 @@ const DaftarPengunduranPage: React.FC = () => {
                           </div>
                         </div>
                         <a
-                          href={`${api.defaults.baseURL?.replace('/api', '')}/uploads/lainnya/${selectedDetail.bukti_transfer}`}
+                          href={`${UPLOAD_BASE_URL}/lainnya/${selectedDetail.bukti_transfer}`}
                           target="_blank"
                           rel="noreferrer"
                           className="btn btn-outline btn-sm"

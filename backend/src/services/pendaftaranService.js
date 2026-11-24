@@ -1,7 +1,9 @@
-const { sequelize, User, Anggota, Simpanan } = require('../models');
+const { sequelize, User, Anggota, Simpanan, Pendaftaran, Transaksi } = require('../models');
 const { Op } = require('sequelize');
 const { createTransaction } = require('./midtransService');
-const { sendNotificationEmail } = require('./emailService');
+const { coreApi } = require('../config/midtrans');
+const { sendNotificationEmail, sendTrackingLinkEmail } = require('./emailService');
+const tokenService = require('./tokenService');
 const pendaftaranRepository = require('../repositories/pendaftaranRepository');
 const simpananRepository = require('../repositories/simpananRepository');
 const transaksiRepository = require('../repositories/transaksiRepository');
@@ -118,16 +120,138 @@ class PendaftaranService {
     return pendaftaran;
   }
 
-  async bayarSimpananPokok(userId, userEmail) {
-    const anggota = await anggotaRepository.findByUserId(userId);
-    if (!anggota) throw new Error('NOT_FOUND: Data anggota tidak ditemukan.');
+  async requestTrackingAccess(identifier) {
+    const cleanId = String(identifier || '').trim();
+    if (!cleanId) {
+      return { message: 'Jika data pendaftaran ditemukan, tautan pelacakan telah dikirimkan ke email terdaftar Anda.' };
+    }
 
-    let simpanan = await simpananRepository.findPokokByAnggotaIdAndStatus(anggota.anggota_id, 'lunas');
-    if (simpanan) throw new Error('BAD_REQUEST: Simpanan Pokok sudah dibayar lunas.');
+    try {
+      const pendaftaran = await pendaftaranRepository.findByIdentifier(cleanId);
+      if (pendaftaran) {
+        const rawToken = tokenService.generateRandomToken();
+        const tokenHash = tokenService.hashToken(rawToken);
+        const expiresAt = tokenService.generateVerificationExpiresAt();
+
+        await pendaftaranRepository.update(pendaftaran, {
+          tracking_token_hash: tokenHash,
+          tracking_token_expires_at: expiresAt
+        });
+
+        const recipientEmail = pendaftaran.anggota?.user?.email;
+        if (recipientEmail) {
+          await sendTrackingLinkEmail(recipientEmail, rawToken, pendaftaran.nama_lengkap);
+        }
+      }
+    } catch (err) {
+      console.error('Request tracking error:', err);
+    }
+
+    return { message: 'Jika data pendaftaran ditemukan, tautan pelacakan telah dikirimkan ke email terdaftar Anda.' };
+  }
+
+  async getTrackingStatus(rawToken) {
+    if (!rawToken) {
+      throw new Error('NOT_FOUND: Token pelacakan tidak valid.');
+    }
+
+    const tokenHash = tokenService.hashToken(rawToken);
+    const pendaftaran = await pendaftaranRepository.findByTrackingTokenHash(tokenHash);
+
+    if (!pendaftaran) {
+      throw new Error('NOT_FOUND: Tautan pelacakan tidak valid atau telah kedaluwarsa. Silakan minta tautan pelacakan baru.');
+    }
+
+    const anggotaId = pendaftaran.anggota_id;
+    let simpananPokok = await simpananRepository.findPokokByAnggotaIdAndStatus(anggotaId, 'lunas');
+    let pendingSimpanan = null;
+    let latestTransaksi = null;
+
+    if (!simpananPokok) {
+      pendingSimpanan = await simpananRepository.findPokokByAnggotaIdAndStatus(anggotaId, 'pending');
+      if (pendingSimpanan) {
+        latestTransaksi = await Transaksi.findOne({
+          where: { simpanan_id: pendingSimpanan.simpanan_id, tipe: 'simpanan_pokok' },
+          order: [['created_at', 'DESC']]
+        });
+
+        // If there is an active pending transaction, check actual status with Midtrans
+        if (latestTransaksi && latestTransaksi.status === 'pending') {
+          try {
+            const midtransStatus = await coreApi.transaction.status(latestTransaksi.midtrans_order_id);
+            const { processPaymentStatus } = require('../controllers/pembayaranController');
+            await processPaymentStatus({
+              order_id: midtransStatus.order_id,
+              transaction_id: midtransStatus.transaction_id,
+              transaction_status: midtransStatus.transaction_status,
+              payment_type: midtransStatus.payment_type,
+              fraud_status: midtransStatus.fraud_status,
+              status_code: midtransStatus.status_code,
+              gross_amount: midtransStatus.gross_amount
+            });
+
+            // Re-check simpanan pokok after sync
+            simpananPokok = await simpananRepository.findPokokByAnggotaIdAndStatus(anggotaId, 'lunas');
+            if (simpananPokok) {
+              pendingSimpanan = null;
+            }
+          } catch (syncErr) {
+            // Midtrans 404 or network issue - retain current DB status
+          }
+        }
+      }
+    }
 
     const setting = await systemSettingsRepository.findByKey('simpanan_pokok');
     const nominal = setting ? parseFloat(setting.setting_value) : 100000;
 
+    // Secure sanitization: strictly scope to owner, omit passwords, tokens, raw docs
+    return {
+      status_pendaftaran: pendaftaran.status_pendaftaran,
+      catatan_verifikasi: pendaftaran.catatan_verifikasi,
+      pendaftaran: {
+        pendaftaran_id: pendaftaran.pendaftaran_id,
+        nama_lengkap: pendaftaran.nama_lengkap,
+        nip_nik: pendaftaran.nip_nik,
+        jenis_kelamin: pendaftaran.jenis_kelamin,
+        tempat_lahir: pendaftaran.tempat_lahir,
+        tanggal_lahir: pendaftaran.tanggal_lahir,
+        status_kepegawaian: pendaftaran.status_kepegawaian,
+        unit_kerja: pendaftaran.unit_kerja,
+        jabatan: pendaftaran.jabatan,
+        pangkat_golongan: pendaftaran.pangkat_golongan,
+        alamat: pendaftaran.alamat,
+        no_hp: pendaftaran.no_hp,
+        submitted_at: pendaftaran.submitted_at,
+        tanggal_verifikasi: pendaftaran.tanggal_verifikasi
+      },
+      simpanan_pokok: {
+        status: simpananPokok ? 'lunas' : (pendingSimpanan ? 'pending' : 'menunggu_pembayaran'),
+        nominal,
+        order_id: latestTransaksi ? latestTransaksi.midtrans_order_id : null,
+        snap_token: latestTransaksi ? latestTransaksi.snap_token : null,
+        paid_at: simpananPokok ? simpananPokok.tanggal_pembayaran : null
+      },
+      dokumen_status: {
+        ktp: Boolean(pendaftaran.dokumen?.foto_ktp),
+        sk_kerja: Boolean(pendaftaran.dokumen?.dokumen_sk_kerja),
+        tanda_tangan: Boolean(pendaftaran.dokumen?.tanda_tangan),
+        pendukung: Boolean(pendaftaran.dokumen?.dokumen_pendukung)
+      }
+    };
+  }
+
+  async _processBayarSimpananPokok({ anggota, userEmail, userId, pendaftaran }) {
+    // 1. Check if already settled
+    let simpanan = await simpananRepository.findPokokByAnggotaIdAndStatus(anggota.anggota_id, 'lunas');
+    if (simpanan) {
+      throw new Error('BAD_REQUEST: Simpanan Pokok sudah dibayar lunas.');
+    }
+
+    const setting = await systemSettingsRepository.findByKey('simpanan_pokok');
+    const nominal = setting ? parseFloat(setting.setting_value) : 100000;
+
+    // 2. Find or create pending simpanan record
     simpanan = await simpananRepository.findPokokByAnggotaIdAndStatus(anggota.anggota_id, 'pending');
     if (!simpanan) {
       simpanan = await simpananRepository.create({
@@ -138,8 +262,75 @@ class PendaftaranService {
       });
     }
 
-    const orderId = `SIMPKOK-${anggota.anggota_id}-${Date.now()}`;
+    // 3. Check existing pending Transaksi
+    const existingTransaksi = await Transaksi.findOne({
+      where: {
+        simpanan_id: simpanan.simpanan_id,
+        tipe: 'simpanan_pokok'
+      },
+      order: [['created_at', 'DESC']]
+    });
 
+    if (existingTransaksi) {
+      if (existingTransaksi.status === 'settlement') {
+        throw new Error('BAD_REQUEST: Simpanan Pokok sudah dibayar lunas.');
+      }
+
+      if (existingTransaksi.status === 'pending') {
+        let midtransStatus = null;
+        try {
+          midtransStatus = await coreApi.transaction.status(existingTransaksi.midtrans_order_id);
+        } catch (err) {
+          // Midtrans returns 404 if the user hasn't selected a payment channel in Snap yet
+        }
+
+        if (midtransStatus) {
+          if (midtransStatus.transaction_status === 'settlement' || midtransStatus.transaction_status === 'capture') {
+            const { processPaymentStatus } = require('../controllers/pembayaranController');
+            await processPaymentStatus({
+              order_id: midtransStatus.order_id,
+              transaction_id: midtransStatus.transaction_id,
+              transaction_status: midtransStatus.transaction_status,
+              payment_type: midtransStatus.payment_type,
+              fraud_status: midtransStatus.fraud_status,
+              status_code: midtransStatus.status_code,
+              gross_amount: midtransStatus.gross_amount
+            });
+            throw new Error('BAD_REQUEST: Simpanan Pokok sudah dibayar lunas.');
+          }
+
+          if (midtransStatus.transaction_status === 'pending') {
+            // Re-use active snap token
+            return {
+              snapToken: existingTransaksi.snap_token,
+              redirectUrl: existingTransaksi.redirect_url,
+              orderId: existingTransaksi.midtrans_order_id,
+              status: 'pending'
+            };
+          }
+
+          if (['expire', 'cancel', 'deny'].includes(midtransStatus.transaction_status)) {
+            await existingTransaksi.update({ status: midtransStatus.transaction_status });
+            // Continue below to generate a fresh transaction
+          }
+        } else {
+          // Check age: snap tokens are valid for 24 hours
+          const ageMs = Date.now() - new Date(existingTransaksi.created_at).getTime();
+          if (ageMs < 24 * 60 * 60 * 1000 && existingTransaksi.snap_token) {
+            return {
+              snapToken: existingTransaksi.snap_token,
+              redirectUrl: existingTransaksi.redirect_url,
+              orderId: existingTransaksi.midtrans_order_id,
+              status: 'pending'
+            };
+          }
+          await existingTransaksi.update({ status: 'expire' });
+        }
+      }
+    }
+
+    // 4. Create new Midtrans transaction with deterministic order ID format
+    const orderId = `SIMPKOK-${anggota.anggota_id}-${Date.now()}`;
     const itemDetails = [{
       id: `simpanan-pokok-${anggota.anggota_id}`,
       price: nominal,
@@ -149,7 +340,7 @@ class PendaftaranService {
 
     const customerDetails = {
       first_name: anggota.nama_lengkap || 'Calon Anggota',
-      email: userEmail
+      email: userEmail || 'calon@simkop.com'
     };
 
     const midtransResult = await createTransaction(orderId, nominal, itemDetails, customerDetails);
@@ -168,7 +359,83 @@ class PendaftaranService {
     return {
       snapToken: midtransResult.token,
       redirectUrl: midtransResult.redirect_url,
-      orderId
+      orderId,
+      status: 'pending'
+    };
+  }
+
+  async bayarSimpananPokok(userId, userEmail) {
+    const anggota = await anggotaRepository.findByUserId(userId);
+    if (!anggota) throw new Error('NOT_FOUND: Data anggota tidak ditemukan.');
+
+    return await this._processBayarSimpananPokok({
+      anggota,
+      userEmail,
+      userId
+    });
+  }
+
+  async bayarPokokViaToken(rawToken) {
+    if (!rawToken) throw new Error('NOT_FOUND: Token pelacakan tidak valid.');
+
+    const tokenHash = tokenService.hashToken(rawToken);
+    const pendaftaran = await pendaftaranRepository.findByTrackingTokenHash(tokenHash);
+
+    if (!pendaftaran) {
+      throw new Error('NOT_FOUND: Tautan pelacakan tidak valid atau telah kedaluwarsa. Silakan minta tautan baru.');
+    }
+
+    const anggota = pendaftaran.anggota;
+    if (!anggota) throw new Error('NOT_FOUND: Data anggota tidak ditemukan.');
+
+    const user = anggota.user;
+    return await this._processBayarSimpananPokok({
+      anggota,
+      userEmail: user?.email,
+      userId: pendaftaran.user_id,
+      pendaftaran
+    });
+  }
+
+  async syncTrackingPayment(rawToken, orderId) {
+    if (!rawToken) throw new Error('NOT_FOUND: Token pelacakan tidak valid.');
+    if (!orderId) throw new Error('BAD_REQUEST: Order ID dibutuhkan.');
+
+    const tokenHash = tokenService.hashToken(rawToken);
+    const pendaftaran = await pendaftaranRepository.findByTrackingTokenHash(tokenHash);
+
+    if (!pendaftaran) {
+      throw new Error('NOT_FOUND: Tautan pelacakan tidak valid atau telah kedaluwarsa.');
+    }
+
+    // Verify orderId matches this user's registration
+    const transaksi = await Transaksi.findOne({
+      where: {
+        midtrans_order_id: orderId,
+        user_id: pendaftaran.user_id,
+        tipe: 'simpanan_pokok'
+      }
+    });
+
+    if (!transaksi) {
+      throw new Error('FORBIDDEN: Transaksi tidak cocok dengan data pendaftaran ini.');
+    }
+
+    const midtransStatus = await coreApi.transaction.status(orderId);
+    const { processPaymentStatus } = require('../controllers/pembayaranController');
+    await processPaymentStatus({
+      order_id: midtransStatus.order_id,
+      transaction_id: midtransStatus.transaction_id,
+      transaction_status: midtransStatus.transaction_status,
+      payment_type: midtransStatus.payment_type,
+      fraud_status: midtransStatus.fraud_status,
+      status_code: midtransStatus.status_code,
+      gross_amount: midtransStatus.gross_amount
+    });
+
+    return {
+      message: 'Sinkronisasi status berhasil.',
+      transaction_status: midtransStatus.transaction_status
     };
   }
 

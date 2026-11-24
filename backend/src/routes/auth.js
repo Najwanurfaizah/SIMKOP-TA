@@ -15,5 +15,6 @@ router.post('/aktivasi/:token', authController.aktivasiAkun);
 // Authenticated
 router.get('/me', authenticate, authController.getMe);
 router.post('/resend-verification', authenticate, authController.resendVerification);
+router.put('/change-password', authenticate, authController.changePassword);
 
 module.exports = router;

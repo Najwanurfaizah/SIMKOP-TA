@@ -1,4 +1,4 @@
-export type Role = 'anggota' | 'bendahara' | 'ketua' | string;
+export type Role = 'admin' | 'anggota' | 'bendahara' | 'ketua' | string;
 
 export interface UserAnggota {
   anggota_id?: number | string;
@@ -37,6 +37,8 @@ export interface User {
 export interface AuthResponse {
   token: string;
   user: User;
+  tracking_token?: string;
+  email_sent?: boolean;
 }
 
 export interface AuthContextType {

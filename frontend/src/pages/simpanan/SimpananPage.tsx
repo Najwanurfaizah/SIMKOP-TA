@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import api from '../../api/axios';
+import { simpananService } from '../../services';
 import toast from 'react-hot-toast';
 import { HiOutlineCash, HiOutlineCheckCircle, HiOutlineInformationCircle } from 'react-icons/hi';
 
@@ -12,6 +12,12 @@ export interface SimpananRecord {
   tanggal_pembayaran?: string | null;
   tanggal_bayar?: string | null;
   keterangan?: string | null;
+  transaksi?: Array<{
+    transaksi_id?: number | string;
+    order_id?: string;
+    payment_type?: string;
+    status?: string;
+  }>;
 }
 
 export interface SimpananData {
@@ -40,7 +46,7 @@ const SimpananPage = () => {
 
   const fetchData = async () => {
     try {
-      const res = await api.get('/simpanan');
+      const res = await simpananService.getSimpananSaya();
       setData(res.data);
     } catch (err: any) { 
       toast.error(err.response?.data?.message || 'Gagal memuat data simpanan.'); 
@@ -157,7 +163,11 @@ const SimpananPage = () => {
                       </td>
                       <td>
                         <span style={{ fontSize: 13, color: isLunas ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-                          {s.keterangan || (isLunas ? 'Hasil potongan gaji' : 'Menunggu pencatatan potongan gaji')}
+                          {s.keterangan && String(s.keterangan).trim() !== ''
+                            ? s.keterangan.trim()
+                            : (s.transaksi?.find(t => t.status === 'settlement')
+                                ? `Pembayaran Midtrans${s.transaksi.find(t => t.status === 'settlement')?.payment_type ? ` (${String(s.transaksi.find(t => t.status === 'settlement')?.payment_type).replace(/_/g, ' ').toUpperCase()})` : ''}`
+                                : (isLunas ? '-' : 'Menunggu pencatatan potongan gaji'))}
                         </span>
                       </td>
                     </tr>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '../../api/axios';
+import { anggotaService } from '../../services';
 import toast from 'react-hot-toast';
 import { 
   HiOutlineSearch, 
@@ -9,7 +9,8 @@ import {
   HiOutlineDownload, 
   HiOutlineClipboardCopy, 
   HiOutlineRefresh,
-  HiOutlineDocumentDownload
+  HiOutlineDocumentDownload,
+  HiOutlineBookOpen
 } from 'react-icons/hi';
 import { exportToCSV } from '../../utils/csvExport';
 
@@ -84,7 +85,7 @@ const DaftarAnggotaPage = () => {
 
   const fetchData = async () => {
     try {
-      const res = await api.get('/anggota', { params: { search, page, limit: 10 } });
+      const res = await anggotaService.getAll({ search, page, limit: 10 });
       setAnggota(res.data.anggota || []);
       setPagination(res.data.pagination || { totalPages: 0 });
     } catch (err) { 
@@ -113,7 +114,7 @@ const DaftarAnggotaPage = () => {
 
     setSubmitting(true);
     try {
-      const res = await api.post('/anggota/lama', formData);
+      const res = await anggotaService.createAnggotaLama(formData);
       toast.success(res.data.message || 'Anggota lama berhasil ditambahkan.');
       setShowModal(false);
       setFormData({
@@ -149,7 +150,7 @@ const DaftarAnggotaPage = () => {
     setAktivasiToken(null);
     setIsActivated(!!item.user);
     try {
-      const res = await api.get(`/anggota/${item.id || item.anggota_id}`);
+      const res = await anggotaService.getById(item.id || item.anggota_id || '');
       if (res.data.anggota) {
         setSelectedAnggota(res.data.anggota);
       }
@@ -166,7 +167,7 @@ const DaftarAnggotaPage = () => {
     if (!selectedAnggota) return;
     setRegenerating(true);
     try {
-      const res = await api.post(`/anggota/${selectedAnggota.id || selectedAnggota.anggota_id}/regenerate-aktivasi`);
+      const res = await anggotaService.regenerateAktivasi(selectedAnggota.id || selectedAnggota.anggota_id || '');
       setAktivasiToken(res.data.token);
       toast.success('Token aktivasi baru berhasil dibuat!');
     } catch (err: any) {
@@ -219,7 +220,7 @@ const DaftarAnggotaPage = () => {
   const handleNonaktifkan = async (id: number | string) => {
     if (!window.confirm('Yakin ingin menonaktifkan akun anggota ini?')) return;
     try {
-      await api.put(`/anggota/${id}/nonaktifkan`);
+      await anggotaService.nonaktifkan(id);
       toast.success('Akun berhasil dinonaktifkan');
       setDetailModal(false);
       fetchData();
@@ -235,7 +236,7 @@ const DaftarAnggotaPage = () => {
       <div className="page-header flex justify-between items-center">
         <div>
           <h1 className="page-title">Daftar Anggota</h1>
-          <p className="page-subtitle">Kelola data anggota aktif dan aktivasi akun SIMKOP</p>
+          <p className="page-subtitle">Daftar data anggota aktif dan informasi kepegawaian koperasi</p>
         </div>
         <div className="flex gap-12">
           <button onClick={handleExport} className="btn btn-secondary flex items-center gap-8">
@@ -306,9 +307,23 @@ const DaftarAnggotaPage = () => {
                       )}
                     </td>
                     <td style={{ textAlign: 'center' }}>
-                      <button className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: 12 }} onClick={(e) => { e.stopPropagation(); loadDetailAnggota(a); }}>
-                        Detail
-                      </button>
+                      <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
+                        <button className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: 12 }} onClick={(e) => { e.stopPropagation(); loadDetailAnggota(a); }}>
+                          Detail
+                        </button>
+                        <button 
+                          className="btn btn-outline" 
+                          style={{ padding: '4px 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }} 
+                          onClick={(e) => { 
+                            e.stopPropagation(); 
+                            const targetId = a.anggota_id || a.id;
+                            navigate(`/anggota/${targetId}/buku`); 
+                          }}
+                          title="Buka Buku Anggota Digital"
+                        >
+                          <HiOutlineBookOpen size={14} /> Buku
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -484,71 +499,7 @@ const DaftarAnggotaPage = () => {
             </div>
             
             <div style={{ padding: '24px' }}>
-              {/* STATUS AKUN BANNER */}
-              {!isActivated ? (
-                <div style={{ padding: 16, background: '#fef3c7', borderRadius: 8, border: '1px solid #fde68a', marginBottom: 20 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#92400e', fontWeight: 600, fontSize: '0.95rem' }}>
-                    <span>🟡</span> Akun Login SIMKOP Belum Diaktivasi
-                  </div>
-                  <p style={{ color: '#78350f', fontSize: '0.85rem', margin: '6px 0 12px', lineHeight: 1.5 }}>
-                    Anggota ini belum membuat password login. Silakan kirimkan tautan aktivasi berikut melalui WhatsApp.
-                  </p>
-                  
-                  {aktivasiToken ? (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                      {selectedAnggota.no_hp && (
-                        <a 
-                          href={`https://wa.me/${selectedAnggota.no_hp.startsWith('0') ? '62' + selectedAnggota.no_hp.slice(1) : selectedAnggota.no_hp}?text=Halo%20${encodeURIComponent(selectedAnggota.nama_lengkap)},%20Akun%20SIMKOP%20Anda%20telah%20disiapkan.%20Silakan%20buka%20tautan%20berikut%20untuk%20membuat%20password%20dan%20mengaktifkan%20akun%20Anda:%20${window.location.origin}/aktivasi/${aktivasiToken}`}
-                          target="_blank" 
-                          rel="noreferrer"
-                          className="btn btn-primary"
-                          style={{ background: '#25D366', borderColor: '#25D366', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}
-                        >
-                          📲 Kirim Link via WhatsApp
-                        </a>
-                      )}
-                      <button 
-                        type="button" 
-                        onClick={() => copyActivationLink(aktivasiToken)} 
-                        className="btn btn-secondary"
-                        style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}
-                      >
-                        <HiOutlineClipboardCopy /> Salin Link Aktivasi
-                      </button>
-                      <button 
-                        type="button" 
-                        onClick={handleRegenerateToken} 
-                        disabled={regenerating} 
-                        className="btn btn-outline"
-                        style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}
-                      >
-                        <HiOutlineRefresh /> {regenerating ? 'Memproses...' : 'Buat Ulang Token'}
-                      </button>
-                    </div>
-                  ) : (
-                    <div>
-                      <button 
-                        type="button" 
-                        onClick={handleRegenerateToken} 
-                        disabled={regenerating} 
-                        className="btn btn-primary"
-                        style={{ fontSize: 13 }}
-                      >
-                        <HiOutlineRefresh /> {regenerating ? 'Membuat...' : 'Generate Token Aktivasi Baru'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div style={{ padding: 16, background: '#dcfce7', borderRadius: 8, border: '1px solid #bbf7d0', marginBottom: 20 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#15803d', fontWeight: 600, fontSize: '0.95rem' }}>
-                    <span>🟢</span> Akun Login SIMKOP Aktif
-                  </div>
-                  <p style={{ color: '#166534', fontSize: '0.85rem', margin: '4px 0 0' }}>
-                    Anggota dapat login langsung ke sistem SIMKOP menggunakan <strong>NIP/NIK</strong> ({selectedAnggota.nip_nik}) dan password yang telah dibuat.
-                  </p>
-                </div>
-              )}
+
 
               {/* GRID INFORMASI LENGKAP */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
@@ -603,18 +554,17 @@ const DaftarAnggotaPage = () => {
               </div>
 
               <div className="flex justify-between items-center" style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border-color)' }}>
-                <div>
-                  {selectedAnggota.status_keanggotaan === 'aktif' && (
-                    <button 
-                      type="button" 
-                      className="btn btn-danger" 
-                      style={{ padding: '6px 14px', fontSize: 13 }} 
-                      onClick={() => handleNonaktifkan(selectedAnggota.id || selectedAnggota.anggota_id || '')}
-                    >
-                      Nonaktifkan Akun
-                    </button>
-                  )}
-                </div>
+                <button 
+                  type="button" 
+                  className="btn btn-primary"
+                  onClick={() => {
+                    const targetId = selectedAnggota.anggota_id || selectedAnggota.id;
+                    navigate(`/anggota/${targetId}/buku`);
+                  }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <HiOutlineBookOpen size={16} /> Buka Buku Anggota Digital
+                </button>
                 <button type="button" className="btn btn-secondary" onClick={() => setDetailModal(false)}>Tutup</button>
               </div>
             </div>

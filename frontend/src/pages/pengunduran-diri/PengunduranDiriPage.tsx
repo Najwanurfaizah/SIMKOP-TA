@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import api from '../../api/axios';
+import { anggotaService, pengunduranDiriService, UPLOAD_BASE_URL } from '../../services';
 import toast from 'react-hot-toast';
 import SignatureCanvas from 'react-signature-canvas';
 import { useAuth } from '../../contexts/AuthContext';
@@ -119,12 +119,12 @@ const PengunduranDiriPage: React.FC = () => {
     setLoading(true);
     try {
       // 1. Fetch Profile
-      const resProfil = await api.get('/anggota/profil');
+      const resProfil = await anggotaService.getProfil();
       const profilData: ProfilAnggota = resProfil.data.anggota || {};
       setAnggota(profilData);
 
       // 2. Fetch Resignation Status & Calculations
-      const resStatus = await api.get('/pengunduran-diri/status');
+      const resStatus = await pengunduranDiriService.getStatus();
       const list: PengajuanRecord[] = resStatus.data.pengajuan || [];
       setPengajuanList(list);
       setHakPengembalian(resStatus.data.hak_pengembalian || null);
@@ -220,7 +220,7 @@ const PengunduranDiriPage: React.FC = () => {
         tanda_tangan: signatureData
       };
 
-      const res = await api.post('/pengunduran-diri/ajukan', payload);
+      const res = await pengunduranDiriService.ajukan(payload);
       toast.success(res.data.message || 'Surat permohonan pengunduran diri berhasil dikirim.');
 
       // Refresh data and switch to status view
@@ -403,7 +403,7 @@ const PengunduranDiriPage: React.FC = () => {
                     Terima kasih atas dedikasi dan kebersamaan Anda selama menjadi anggota KPRI Fakultas Teknik Universitas Andalas.
                   </p>
                   <a
-                    href={`${api.defaults.baseURL?.replace('/api', '')}/uploads/lainnya/${activePengajuan.bukti_transfer}`}
+                    href={`${UPLOAD_BASE_URL}/lainnya/${activePengajuan.bukti_transfer}`}
                     target="_blank"
                     rel="noreferrer"
                     className="btn btn-outline btn-sm"

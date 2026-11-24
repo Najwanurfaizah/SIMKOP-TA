@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import api from '../api/axios';
+import { authService } from '../services';
 import type { User, AuthResponse, AuthContextType } from '../types';
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -24,7 +24,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setUser(null);
       }
 
-      api.get<{ user: User }>('/auth/me')
+      authService.getMe()
         .then(res => {
           const userData = res.data.user;
           setUser(userData);
@@ -42,7 +42,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const login = async (identifier: string, password: string): Promise<User> => {
-    const res = await api.post<AuthResponse>('/auth/login', { identifier, password });
+    const res = await authService.login(identifier, password);
     const { token, user: userData } = res.data;
     localStorage.setItem('token', token);
     localStorage.setItem('user', JSON.stringify(userData));
@@ -51,7 +51,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const register = async (email: string, password: string, additionalData?: Record<string, unknown>): Promise<AuthResponse> => {
-    const res = await api.post<AuthResponse>('/auth/register', { email, password, ...additionalData });
+    const res = await authService.register({ email, password, ...additionalData });
     const { token, user: userData } = res.data;
     if (token && userData) {
       const enrichedUserData = { ...userData, role: 'anggota', is_active: false };
@@ -59,18 +59,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       localStorage.setItem('user', JSON.stringify(enrichedUserData));
       setUser(enrichedUserData);
     }
+    if (res.data.tracking_token) {
+      localStorage.setItem('tracking_token', res.data.tracking_token);
+    }
     return res.data;
   };
 
   const logout = (): void => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    localStorage.removeItem('tracking_token');
     setUser(null);
   };
 
   const refreshUser = async (): Promise<void> => {
     try {
-      const res = await api.get<{ user: User }>('/auth/me');
+      const res = await authService.getMe();
       const userData = res.data.user;
       setUser(userData);
       localStorage.setItem('user', JSON.stringify(userData));

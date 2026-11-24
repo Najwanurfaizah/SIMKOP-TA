@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '../../api/axios';
+import { pendaftaranService, UPLOAD_BASE_URL } from '../../services';
 import toast from 'react-hot-toast';
 import { 
   HiOutlineSearch, 
@@ -91,7 +91,7 @@ const CalonAnggotaPage = () => {
       const params: any = {};
       if (filterStatus) params.status = filterStatus;
       if (search) params.search = search;
-      const res = await api.get('/pendaftaran/calon-anggota', { params });
+      const res = await pendaftaranService.getCalonAnggota(params);
       setData(res.data.pendaftaran || []);
     } catch (err) {
       toast.error('Gagal memuat data');
@@ -101,7 +101,7 @@ const CalonAnggotaPage = () => {
   const handleOpenDetail = async (pendaftaranId: number | string) => {
     setDetailLoading(true);
     try {
-      const res = await api.get(`/pendaftaran/calon-anggota/${pendaftaranId}`);
+      const res = await pendaftaranService.getCalonAnggotaDetail(pendaftaranId);
       if (res.data.pendaftaran) {
         setSelectedCalon(res.data.pendaftaran);
         setDetailModal(true);
@@ -137,7 +137,7 @@ const CalonAnggotaPage = () => {
   const handleApprove = async (id: number | string) => {
     if (!window.confirm('Yakin ingin menyetujui pendaftaran ini? Nomor anggota akan digenerate otomatis dan akun akan diaktifkan.')) return;
     try {
-      await api.put(`/pendaftaran/${id}/approve`);
+      await pendaftaranService.approve(id);
       toast.success('Pendaftaran berhasil disetujui');
       if (detailModal) setDetailModal(false);
       fetchData();
@@ -153,7 +153,7 @@ const CalonAnggotaPage = () => {
       return;
     }
     try {
-      await api.put(`/pendaftaran/${id}/perbaikan`, { catatan: catatan.trim() });
+      await pendaftaranService.perbaikan(id, catatan.trim());
       toast.success('Permintaan perbaikan berhasil dikirim ke calon anggota');
       if (detailModal) setDetailModal(false);
       fetchData();
@@ -176,7 +176,7 @@ const CalonAnggotaPage = () => {
 
   const getDocUrl = (filename?: string) => {
     if (!filename) return '';
-    return `${api.defaults.baseURL?.replace('/api', '')}/uploads/dokumen/${filename}`;
+    return `${UPLOAD_BASE_URL}/dokumen/${filename}`;
   };
 
   if (loading) return <div className="loading-page"><div className="spinner"></div></div>;

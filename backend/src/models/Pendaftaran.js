@@ -24,6 +24,8 @@ const Pendaftaran = sequelize.define('Pendaftaran', {
   diverifikasi_oleh: { type: DataTypes.INTEGER },
   tanggal_verifikasi: { type: DataTypes.DATE },
   submitted_at: { type: DataTypes.DATE },
+  tracking_token_hash: { type: DataTypes.STRING(64) },
+  tracking_token_expires_at: { type: DataTypes.DATE },
 
   // Compatibility virtual fields
   id: { type: DataTypes.VIRTUAL, get() { return this.pendaftaran_id; } },

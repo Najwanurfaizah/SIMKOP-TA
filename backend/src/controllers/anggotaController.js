@@ -37,7 +37,7 @@ exports.getProfil = async (req, res) => {
           foto_profil: user.foto_profil 
         }, 
         role_id: user.role_id, 
-        nama_lengkap: user.nama_lengkap || (user.role_id === 2 ? 'Bendahara Koperasi' : 'Ketua Koperasi'),
+        nama_lengkap: user.nama_lengkap || (user.role_id === 2 ? 'Bendahara Koperasi' : (user.role_id === 3 ? 'Ketua Koperasi' : 'Administrator SIMKOP')),
         no_hp: user.no_hp
       } 
     });

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import api from '../../api/axios';
+import { simpananService } from '../../services';
 import toast from 'react-hot-toast';
 import { 
   HiOutlineSearch, 
@@ -32,7 +32,35 @@ export interface MonitoringSimpanan {
   keterangan?: string | null;
   created_at?: string;
   anggota?: MonitoringAnggota;
+  transaksi?: Array<{
+    transaksi_id?: number | string;
+    tipe?: string;
+    payment_type?: string;
+    status?: string;
+    [key: string]: any;
+  }>;
 }
+
+const getKeteranganSimpanan = (s: MonitoringSimpanan): string => {
+  if (s.keterangan && String(s.keterangan).trim() !== '') {
+    return s.keterangan.trim();
+  }
+  const settledTrx = s.transaksi?.find(t => t.status === 'settlement');
+  if (settledTrx) {
+    const channel = settledTrx.payment_type ? ` (${String(settledTrx.payment_type).replace(/_/g, ' ').toUpperCase()})` : '';
+    return `Pembayaran Midtrans${channel}`;
+  }
+  if (s.status === 'lunas') {
+    return '-';
+  }
+  return s.jenis === 'pokok' ? 'Menunggu pembayaran' : 'Menunggu pencatatan potongan gaji';
+};
+
+const getStatusBadgeLabel = (s: MonitoringSimpanan): string => {
+  if (s.status === 'lunas') return 'Lunas';
+  if (s.jenis === 'pokok') return 'Menunggu Pembayaran';
+  return 'Menunggu Pencatatan Potongan Gaji';
+};
 
 export interface MonitoringPagination {
   page?: number;
@@ -91,7 +119,7 @@ const MonitoringSimpananPage = () => {
       if (periodeFilter.trim()) params.periode = periodeFilter.trim();
       if (search.trim()) params.search = search.trim();
 
-      const res = await api.get('/simpanan/monitoring', { params });
+      const res = await simpananService.getMonitoring(params);
       setData(res.data);
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Gagal memuat data monitoring simpanan.');
@@ -139,7 +167,7 @@ const MonitoringSimpananPage = () => {
     if (selectedIds.length === 0) return;
     setUpdating(true);
     try {
-      const res = await api.post('/simpanan/bulk-update', {
+      const res = await simpananService.bulkUpdate({
         simpanan_ids: selectedIds,
         catatan: catatanPencatatan,
         tanggal_pencatatan: tanggalPencatatan
@@ -179,9 +207,9 @@ const MonitoringSimpananPage = () => {
         'Jenis Simpanan': s.jenis === 'pokok' ? 'Simpanan Pokok' : 'Simpanan Wajib',
         'Periode': s.jenis === 'wajib' ? (s.periode || '-') : '-',
         'Nominal': s.jumlah,
-        'Status': isLunas ? 'Lunas' : 'Menunggu Pencatatan Potongan Gaji',
+        'Status': getStatusBadgeLabel(s),
         'Tanggal Pencatatan': s.tanggal_pembayaran ? new Date(s.tanggal_pembayaran).toLocaleDateString('id-ID') : '-',
-        'Keterangan': s.keterangan || (isLunas ? 'Hasil potongan gaji' : 'Menunggu pencatatan potongan gaji')
+        'Keterangan': getKeteranganSimpanan(s)
       };
     });
     exportToCSV(exportData, 'Monitoring_Simpanan');
@@ -471,7 +499,7 @@ const MonitoringSimpananPage = () => {
                         <td style={{ fontWeight: 600 }}>{formatRupiah(s.jumlah)}</td>
                         <td>
                           <span className={`badge ${isLunas ? 'badge-success' : 'badge-warning'}`}>
-                            {isLunas ? 'Lunas' : 'Menunggu Pencatatan Potongan Gaji'}
+                            {getStatusBadgeLabel(s)}
                           </span>
                         </td>
                         <td>
@@ -481,7 +509,7 @@ const MonitoringSimpananPage = () => {
                         </td>
                         <td>
                           <span style={{ fontSize: 12, color: isLunas ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-                            {s.keterangan || (isLunas ? 'Hasil potongan gaji' : 'Menunggu pencatatan potongan gaji')}
+                            {getKeteranganSimpanan(s)}
                           </span>
                         </td>
                       </tr>

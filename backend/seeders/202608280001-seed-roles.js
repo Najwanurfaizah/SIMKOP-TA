@@ -6,7 +6,8 @@ module.exports = {
     const roles = [
       { role_id: 1, nama_role: 'ANGGOTA' },
       { role_id: 2, nama_role: 'BENDAHARA' },
-      { role_id: 3, nama_role: 'KETUA' }
+      { role_id: 3, nama_role: 'KETUA' },
+      { role_id: 4, nama_role: 'ADMIN' }
     ];
 
     for (const roleData of roles) {

@@ -2,12 +2,13 @@
   "name": "simkop-server",
   "version": "1.0.0",
   "description": "SIMKOP Backend - Sistem Informasi Manajemen Koperasi",
-  "main": "src/app.js",
+  "main": "src/server.js",
   "scripts": {
-    "start": "node src/app.js",
-    "dev": "nodemon src/app.js",
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
     "migrate": "sequelize db:migrate",
-    "seed": "node seeders/seed.js"
+    "seed": "node seeders/seed.js",
+    "seed:admin": "node scripts/seedAdmin.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
