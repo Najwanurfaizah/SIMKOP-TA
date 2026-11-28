@@ -10,7 +10,6 @@ const PengunduranDiri = sequelize.define('PengunduranDiri', {
   tanggal_persetujuan: { type: DataTypes.DATE },
   disetujui_oleh: { type: DataTypes.INTEGER },
   catatan: { type: DataTypes.TEXT },
-  tanda_tangan: { type: DataTypes.TEXT },
   bank_pengembalian: { type: DataTypes.STRING(100) },
   no_rekening_pengembalian: { type: DataTypes.STRING(50) },
   bukti_transfer: { type: DataTypes.STRING(255) },

@@ -6,10 +6,17 @@ export const pinjamanService = {
   getDaftar: <T = any>(params?: Record<string, unknown>) =>
     api.get<T>('/pinjaman/daftar', { params }),
 
+  getMenunggu: <T = any>() => api.get<T>('/pinjaman/menunggu'),
+
+  getRiwayatApproval: <T = any>() => api.get<T>('/pinjaman/riwayat-approval'),
+
   getById: <T = any>(id: number | string) => api.get<T>(`/pinjaman/${id}`),
 
   ajukan: (payload: Record<string, unknown>) =>
     api.post('/pinjaman/ajukan', payload),
+
+  batalkan: (id: number | string, payload?: { catatan?: string }) =>
+    api.put(`/pinjaman/${id}/batal`, payload || {}),
 
   review: (
     id: number | string,
@@ -18,12 +25,12 @@ export const pinjamanService = {
 
   approve: (
     id: number | string,
-    payload: { catatan: string; tanda_tangan: string | null }
+    payload: { catatan: string }
   ) => api.put(`/pinjaman/${id}/approve`, payload),
 
   reject: (
     id: number | string,
-    payload: { catatan: string; tanda_tangan: string | null }
+    payload: { catatan: string }
   ) => api.put(`/pinjaman/${id}/reject`, payload),
 
   cairkan: (id: number | string, formData: FormData) =>

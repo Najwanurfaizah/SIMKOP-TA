@@ -1,15 +1,15 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { 
-  HiOutlineHome, HiOutlineDocumentText, HiOutlineUserGroup, 
+import {
+  HiOutlineHome, HiOutlineDocumentText, HiOutlineUserGroup,
   HiOutlineCash, HiOutlineCreditCard, HiOutlineCalendar,
   HiOutlineChartBar, HiOutlineCog,
   HiOutlineUserAdd, HiOutlineClipboardList, HiOutlineArrowCircleRight,
   HiOutlineShieldCheck, HiOutlineUserCircle,
-  HiOutlineBookOpen
+  HiOutlineBookOpen, HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlineX
 } from 'react-icons/hi';
-import type { User, Role } from '../types/auth';
+import type { User } from '../types/auth';
 
 interface AnggotaData {
   status_keanggotaan?: string;
@@ -36,26 +36,18 @@ interface NavSection {
 
 interface SidebarProps {
   isOpen?: boolean;
+  isCollapsed?: boolean;
   onClose?: () => void;
+  onToggleCollapse?: () => void;
 }
 
-const Sidebar = ({ isOpen = false, onClose }: SidebarProps) => {
+const Sidebar = ({ isOpen = false, isCollapsed = false, onClose, onToggleCollapse }: SidebarProps) => {
   const { user } = useAuth();
-
   const extUser = user as ExtendedUser | null;
-
-  const roleLabel: Record<string, string> = {
-    anggota: extUser?.anggota?.status_keanggotaan === 'calon' ? 'Calon Anggota' : 'Anggota',
-    bendahara: 'Bendahara',
-    ketua: 'Ketua',
-    admin: 'Administrator'
-  };
 
   const getNavItems = (): NavSection[] => {
     const role = extUser?.role;
     if (!role) return [];
-
-    const isCalon = extUser?.anggota?.status_keanggotaan === 'calon' || extUser?.status_keanggotaan === 'calon';
 
     const items: Record<string, NavSection[]> = {
       admin: [
@@ -117,37 +109,63 @@ const Sidebar = ({ isOpen = false, onClose }: SidebarProps) => {
   };
 
   return (
-    <>
-      <aside className={`sidebar ${isOpen ? 'open' : ''}`}>
-        <div className="sidebar-brand" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', padding: '24px 16px', gap: '12px' }}>
-          <img src="/logo.png" alt="Logo Koperasi" style={{ height: 50, width: 'auto' }} />
-          <div style={{ textAlign: 'left' }}>
-            <div style={{ fontSize: 15, fontWeight: 'bold', color: 'white', lineHeight: '1.2' }}>SIMKOP FT UNAND</div>
-            <div style={{ fontSize: 10, color: '#BFC6BA', marginTop: '2px' }}>Sistem Informasi Koperasi</div>
-          </div>
-        </div>
-        
-        <nav className="sidebar-nav">
-          {getNavItems().map((section, sIdx) => (
-            <div className="nav-section" key={sIdx}>
-              {section.section && <div className="nav-section-title">{section.section}</div>}
-              {section.items.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  onClick={() => onClose && onClose()}
-                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                >
-                  <span className="nav-icon">{item.icon}</span>
-                  {item.label}
-                  {item.badge && <span className="nav-badge">{item.badge}</span>}
-                </NavLink>
-              ))}
+    <aside className={`sidebar ${isOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''}`}>
+      <div className="sidebar-brand">
+        <div className="sidebar-brand-info">
+          <img src="/logo.png" alt="Logo Koperasi" className="sidebar-logo-img" />
+          {!isCollapsed && (
+            <div className="sidebar-brand-text">
+              <div className="sidebar-brand-name">SIMKOP FT UNAND</div>
+              <div className="sidebar-brand-sub">Sistem Informasi Koperasi</div>
             </div>
-          ))}
-        </nav>
-      </aside>
-    </>
+          )}
+        </div>
+        {onToggleCollapse && (
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            onClick={onToggleCollapse}
+            aria-label={isCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+            title={isCollapsed ? 'Perluas menu' : 'Ciutkan menu'}
+          >
+            {isCollapsed ? <HiOutlineChevronRight size={18} /> : <HiOutlineChevronLeft size={18} />}
+          </button>
+        )}
+        {onClose && (
+          <button
+            type="button"
+            className="sidebar-close-btn"
+            onClick={onClose}
+            aria-label="Tutup menu navigasi"
+          >
+            <HiOutlineX size={20} />
+          </button>
+        )}
+      </div>
+
+      <nav className="sidebar-nav" aria-label="Menu utama">
+        {getNavItems().map((section, sIdx) => (
+          <div className="nav-section" key={sIdx}>
+            {section.section && !isCollapsed && (
+              <div className="nav-section-title">{section.section}</div>
+            )}
+            {section.items.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                title={isCollapsed ? item.label : undefined}
+                onClick={() => onClose && onClose()}
+                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              >
+                <span className="nav-icon" aria-hidden="true">{item.icon}</span>
+                {!isCollapsed && <span className="nav-label">{item.label}</span>}
+                {!isCollapsed && item.badge && <span className="nav-badge">{item.badge}</span>}
+              </NavLink>
+            ))}
+          </div>
+        ))}
+      </nav>
+    </aside>
   );
 };
 

@@ -102,10 +102,6 @@ class PendaftaranService {
     if (updateData.dokumen_sk_kerja) docUpdate.dokumen_sk_kerja = updateData.dokumen_sk_kerja; 
     if (updateData.dokumen_pendukung) docUpdate.dokumen_pendukung = updateData.dokumen_pendukung;
     
-    if (body.tanda_tangan) {
-      docUpdate.tanda_tangan = body.tanda_tangan;
-    }
-    
     await dokumenRepository.update(dokumen, docUpdate);
 
     if (pendaftaran.status_pendaftaran === 'perlu_perbaikan') {
@@ -235,7 +231,6 @@ class PendaftaranService {
       dokumen_status: {
         ktp: Boolean(pendaftaran.dokumen?.foto_ktp),
         sk_kerja: Boolean(pendaftaran.dokumen?.dokumen_sk_kerja),
-        tanda_tangan: Boolean(pendaftaran.dokumen?.tanda_tangan),
         pendukung: Boolean(pendaftaran.dokumen?.dokumen_pendukung)
       }
     };
@@ -522,10 +517,10 @@ class PendaftaranService {
       const simpananPokok = await simpananRepository.findPokokByAnggotaIdAndStatus(pendaftaran.anggota.anggota_id, 'lunas', transaction);
       if (!simpananPokok) throw new Error('BAD_REQUEST: Simpanan Pokok belum dibayar lunas.');
 
-      // 2. Pastikan kelengkapan dokumen wajib (KTP, SK Kerja, dan Tanda Tangan) tersedia
+      // 2. Pastikan kelengkapan dokumen wajib (KTP dan SK Kerja) tersedia
       const dokumen = await dokumenRepository.findByPendaftaranId(pendaftaran.pendaftaran_id, transaction);
-      if (!dokumen || !dokumen.foto_ktp || !dokumen.dokumen_sk_kerja || !dokumen.tanda_tangan) {
-        throw new Error('BAD_REQUEST: Dokumen wajib (KTP, SK Kerja, dan Tanda Tangan) belum lengkap.');
+      if (!dokumen || !dokumen.foto_ktp || !dokumen.dokumen_sk_kerja) {
+        throw new Error('BAD_REQUEST: Dokumen wajib (KTP dan SK Kerja) belum lengkap.');
       }
 
       // 3. Generate nomor anggota with deterministic format A + anggota_id padded 4 digit

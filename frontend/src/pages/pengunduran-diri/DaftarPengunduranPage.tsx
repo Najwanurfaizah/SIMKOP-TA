@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { pengunduranDiriService, UPLOAD_BASE_URL } from '../../services';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../contexts/AuthContext';
+import ApprovalStamp from '../../components/ApprovalStamp';
 import {
   HiOutlineDocumentText,
   HiOutlineCheckCircle,
@@ -76,7 +77,6 @@ export interface PengunduranListItem {
   tanggal_persetujuan?: string | null;
   disetujui_oleh?: number | null;
   catatan?: string | null;
-  tanda_tangan?: string | null;
   created_at: string;
   anggota?: AnggotaDetail;
   hak_pengembalian?: HakPengembalianDetail;
@@ -820,7 +820,7 @@ const DaftarPengunduranPage: React.FC = () => {
                       Demikian surat permohonan ini saya sampaikan dengan sebenar-benarnya agar dapat diproses sebagaimana mestinya.
                     </div>
 
-                    {/* BAGIAN 6 & 7 — TANGGAL & TANDA TANGAN */}
+                    {/* BAGIAN 6 & 7 — TANGGAL & PERSETUJUAN ELEKTRONIK */}
                     <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 18, marginBottom: 20 }}>
                       <tbody>
                         <tr>
@@ -829,23 +829,16 @@ const DaftarPengunduranPage: React.FC = () => {
                             <div style={{ fontSize: 13.5 }}>
                               Padang, {formatDate(selectedDetail.tanggal_pengajuan || selectedDetail.created_at)}
                             </div>
-                            <div style={{ fontSize: 13.5, marginBottom: 6 }}>Yang mengajukan,</div>
+                            <div style={{ fontSize: 13.5, marginBottom: 8 }}>Yang mengajukan,</div>
 
-                            <div style={{ height: 80, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              {selectedDetail.tanda_tangan ? (
-                                <img
-                                  src={selectedDetail.tanda_tangan}
-                                  alt="Tanda Tangan Pemohon"
-                                  style={{ maxHeight: 75, maxWidth: 200, objectFit: 'contain' }}
-                                />
-                              ) : (
-                                <div style={{ fontStyle: 'italic', color: '#94a3b8', fontSize: 12 }}>
-                                  (Tanda Tangan Digital)
-                                </div>
-                              )}
+                            <div style={{ margin: '10px 0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <ApprovalStamp
+                                label="Disetujui secara elektronik"
+                                date={selectedDetail.tanggal_pengajuan || selectedDetail.created_at}
+                              />
                             </div>
 
-                            <div style={{ fontWeight: 'bold', fontSize: 13.5, marginTop: 4 }}>
+                            <div style={{ fontWeight: 'bold', fontSize: 13.5, marginTop: 6 }}>
                               ( {selectedDetail.anggota?.nama_lengkap || selectedDetail.atas_nama || '...........................................'} )
                             </div>
                             <div style={{ fontSize: 12, color: '#475569' }}>
@@ -855,6 +848,10 @@ const DaftarPengunduranPage: React.FC = () => {
                         </tr>
                       </tbody>
                     </table>
+
+                    <div style={{ fontSize: 11, color: '#64748b', fontStyle: 'italic', textAlign: 'center', borderTop: '1px dashed #cbd5e1', paddingTop: 8 }}>
+                      Dokumen ini disetujui secara elektronik melalui sistem SIMKOP FT UNAND dan sah tanpa tanda tangan basah.
+                    </div>
                   </div>
                 </>
               )}

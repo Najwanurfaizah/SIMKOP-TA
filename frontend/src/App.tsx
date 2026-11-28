@@ -27,6 +27,7 @@ import SimpananPage from './pages/simpanan/SimpananPage';
 import MonitoringSimpananPage from './pages/simpanan/MonitoringSimpananPage';
 import PinjamanPage from './pages/pinjaman/PinjamanPage';
 import DaftarPinjamanPage from './pages/pinjaman/DaftarPinjamanPage';
+import ApprovalPinjamanPage from './pages/pinjaman/ApprovalPinjamanPage';
 import DetailPinjamanPage from './pages/pinjaman/DetailPinjamanPage';
 import AngsuranPage from './pages/angsuran/AngsuranPage';
 import MonitoringAngsuranPage from './pages/angsuran/MonitoringAngsuranPage';
@@ -95,7 +96,7 @@ const App: React.FC = () => {
 
             
             {/* Ketua Routes */}
-            <Route path="/pinjaman/approval" element={<ProtectedRoute roles={['ketua']}><DashboardPage /></ProtectedRoute>} />
+            <Route path="/pinjaman/approval" element={<ProtectedRoute roles={['ketua']}><ApprovalPinjamanPage /></ProtectedRoute>} />
             
             {/* Shared Detail Routes */}
             <Route path="/pinjaman/:id" element={<ProtectedRoute roles={['anggota', 'bendahara', 'ketua']}><DetailPinjamanPage /></ProtectedRoute>} />

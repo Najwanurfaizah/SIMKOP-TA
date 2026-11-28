@@ -1,5 +1,6 @@
 const { PengunduranDiri, Anggota, User, Simpanan, Pinjaman, Angsuran, Notifikasi, sequelize } = require('../models');
 const { sendNotificationEmail } = require('../services/emailService');
+const { logActivity } = require('../services/activityLogService');
 const { Op } = require('sequelize');
 
 /**
@@ -116,7 +117,7 @@ exports.ajukan = async (req, res) => {
       });
     }
 
-    const { alasan, bank, bank_pengembalian, no_rekening, no_rekening_pengembalian, tanda_tangan } = req.body;
+    const { alasan, bank, bank_pengembalian, no_rekening, no_rekening_pengembalian, persetujuan_pemohon } = req.body;
     const bankTarget = (bank_pengembalian || bank || anggota.bank || '').trim();
     const rekeningTarget = (no_rekening_pengembalian || no_rekening || anggota.no_rekening || '').trim();
 
@@ -129,8 +130,8 @@ exports.ajukan = async (req, res) => {
     if (!rekeningTarget) {
       return res.status(400).json({ message: 'Nomor rekening tujuan pengembalian wajib diisi.' });
     }
-    if (!tanda_tangan || !tanda_tangan.trim()) {
-      return res.status(400).json({ message: 'Tanda tangan digital pemohon wajib disertakan.' });
+    if (!persetujuan_pemohon) {
+      return res.status(400).json({ message: 'Persetujuan elektronik pemohon wajib dikonfirmasi.' });
     }
 
     const pengajuan = await PengunduranDiri.create({
@@ -138,7 +139,6 @@ exports.ajukan = async (req, res) => {
       alasan: alasan.trim(),
       bank_pengembalian: bankTarget,
       no_rekening_pengembalian: rekeningTarget,
-      tanda_tangan: tanda_tangan.trim(),
       tanggal_pengajuan: new Date(),
       status: 'diajukan'
     });
@@ -156,6 +156,14 @@ exports.ajukan = async (req, res) => {
         link: `/pengunduran-diri/daftar`
       }).catch(err => console.error('Notifikasi Bendahara error:', err.message));
     }
+
+    await logActivity({
+      req,
+      activityType: 'PENGUNDURAN_AJUKAN',
+      description: `${anggota.nama_lengkap} mengajukan pengunduran diri`,
+      referenceType: 'pengunduran_diri',
+      referenceId: pengajuan.pengunduran_diri_id
+    });
 
     res.status(201).json({
       message: 'Pengajuan pengunduran diri berhasil dikirim dan menunggu verifikasi Bendahara.',
@@ -407,6 +415,14 @@ exports.approve = async (req, res) => {
       }).catch(err => console.error('Notifikasi error:', err.message));
     }
 
+    await logActivity({
+      req,
+      activityType: 'PENGUNDURAN_APPROVE',
+      description: `Bendahara menyetujui pengunduran diri ID #${pengajuan.pengunduran_diri_id} (${pengajuan.anggota?.nama_lengkap || ''})`,
+      referenceType: 'pengunduran_diri',
+      referenceId: pengajuan.pengunduran_diri_id
+    });
+
     res.status(200).json({
       message: 'Pengajuan pengunduran diri berhasil disetujui. Silakan lakukan transfer pengembalian dana dan unggah bukti transfer.',
       pengajuan,
@@ -482,6 +498,14 @@ exports.uploadBuktiTransfer = async (req, res) => {
       ).catch(e => console.log('Email non-blocking error:', e.message));
     }
 
+    await logActivity({
+      req,
+      activityType: 'PENGUNDURAN_UPLOAD_BUKTI',
+      description: `Bendahara mengunggah bukti transfer & menyelesaikan pengunduran diri ID #${pengajuan.pengunduran_diri_id}`,
+      referenceType: 'pengunduran_diri',
+      referenceId: pengajuan.pengunduran_diri_id
+    });
+
     res.status(200).json({
       message: 'Bukti transfer berhasil diunggah. Pengunduran diri anggota telah selesai diproses.',
       pengajuan,
@@ -545,6 +569,14 @@ exports.reject = async (req, res) => {
         link: '/pengunduran-diri'
       }).catch(err => console.error('Notifikasi error:', err.message));
     }
+
+    await logActivity({
+      req,
+      activityType: 'PENGUNDURAN_REJECT',
+      description: `Bendahara menolak pengunduran diri ID #${pengajuan.pengunduran_diri_id}. Alasan: ${catatan || '-'}`,
+      referenceType: 'pengunduran_diri',
+      referenceId: pengajuan.pengunduran_diri_id
+    });
 
     res.status(200).json({ message: 'Pengajuan pengunduran diri ditolak.', pengajuan });
   } catch (error) {

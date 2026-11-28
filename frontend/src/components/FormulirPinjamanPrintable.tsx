@@ -1,4 +1,5 @@
 import React from 'react';
+import ApprovalStamp from './ApprovalStamp';
 import './FormulirPinjamanPrintable.css';
 
 export interface FormulirPinjamanAnggota {
@@ -31,10 +32,9 @@ export interface FormulirPinjamanData {
   tujuan?: string | null;
   status?: string | null;
   tanggal_pengajuan?: string | null;
+  tanggal_persetujuan?: string | null;
   catatan_bendahara?: string | null;
   catatan_ketua?: string | null;
-  tanda_tangan_ketua?: string | null;
-  tanda_tangan_pemohon?: string | null;
   pinjaman_sebelumnya_id?: number | string | null;
   sisa_pinjaman_lama?: number | string | null;
   dana_risiko?: number | string | null;
@@ -58,8 +58,6 @@ export interface FormulirPinjamanData {
 
 export interface FormulirPinjamanPrintableProps {
   pinjaman?: FormulirPinjamanData | null;
-  signatureKetuaPreview?: string | null;
-  signaturePemohonPreview?: string | null;
   ketuaNamePreview?: string | null;
   ketuaNipPreview?: string | null;
   mode?: 'print-only' | 'screen-preview' | 'both';
@@ -90,8 +88,6 @@ export function terbilang(n: number | string | null | undefined): string {
 
 const FormulirPinjamanPrintable: React.FC<FormulirPinjamanPrintableProps> = ({
   pinjaman,
-  signatureKetuaPreview,
-  signaturePemohonPreview,
   ketuaNamePreview,
   ketuaNipPreview,
   mode = 'both'
@@ -126,18 +122,23 @@ const FormulirPinjamanPrintable: React.FC<FormulirPinjamanPrintableProps> = ({
     fontSize: '13px' 
   };
 
-  const currentTtdKetua = signatureKetuaPreview || pinjaman?.tanda_tangan_ketua;
-  const currentTtdPemohon = signaturePemohonPreview || pinjaman?.tanda_tangan_pemohon;
-  const isDisetujui = pinjaman?.status === 'disetujui_ketua' || pinjaman?.status === 'dicairkan' || pinjaman?.status === 'selesai' || !!currentTtdKetua;
+  const isDisetujui = pinjaman?.status === 'disetujui_ketua' || pinjaman?.status === 'dicairkan' || pinjaman?.status === 'selesai';
 
-  const ketuaName = ketuaNamePreview 
-    || pinjaman?.approver?.anggota?.nama_lengkap 
-    || pinjaman?.approver?.nama_lengkap 
+  // Prioritaskan approver historis dari database; preview ketua aktif HANYA boleh tampil saat belum disetujui (status 'ditinjau')
+  const approverName = pinjaman?.approver?.anggota?.nama_lengkap
+    || pinjaman?.approver?.nama_lengkap
     || pinjaman?.ketua?.nama_lengkap;
 
-  const ketuaNip = ketuaNipPreview 
-    || pinjaman?.approver?.anggota?.nip_nik 
+  const approverNip = pinjaman?.approver?.anggota?.nip_nik
     || pinjaman?.ketua?.nip_nik;
+
+  const ketuaName = isDisetujui
+    ? approverName
+    : (approverName || ketuaNamePreview);
+
+  const ketuaNip = isDisetujui
+    ? approverNip
+    : (approverNip || ketuaNipPreview);
 
   const tenor = pinjaman?.tenor || 10;
   const jumlahPinjaman = typeof pinjaman?.jumlah_pinjaman === 'string' ? parseFloat(pinjaman.jumlah_pinjaman) : (pinjaman?.jumlah_pinjaman || 0);
@@ -314,24 +315,22 @@ const FormulirPinjamanPrintable: React.FC<FormulirPinjamanPrintableProps> = ({
         Demikian Permohonan ini saya ajukan, agar dapat dipertimbangkan.
       </div>
 
-      {/* TTD PEMOHON */}
+      {/* PERSETUJUAN ELEKTRONIK PEMOHON */}
       <table style={{ width: '100%', fontFamily: fontStyle, marginBottom: 14 }}>
         <tbody>
           <tr>
             <td style={{ width: '55%' }}></td>
             <td style={{ textAlign: 'center', width: '45%' }}>
               <div>Padang, {tglPengajuanFormatted}</div>
-              <div style={{ marginBottom: 4 }}>Pemohon,</div>
-              <div style={{ height: 60, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                {currentTtdPemohon && (
-                  <img
-                    src={currentTtdPemohon}
-                    alt="Tanda Tangan Pemohon"
-                    style={{ maxHeight: 58, maxWidth: 160, objectFit: 'contain' }}
-                  />
-                )}
+              <div style={{ marginBottom: 6 }}>Pemohon,</div>
+              <div style={{ minHeight: 54, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '4px 0' }}>
+                <ApprovalStamp
+                  label="Disetujui secara elektronik"
+                  date={pinjaman?.tanggal_pengajuan}
+                  compact
+                />
               </div>
-              <div style={{ fontWeight: 600 }}>( {pinjaman?.anggota?.nama_lengkap || '...........................................'} )</div>
+              <div style={{ fontWeight: 600, marginTop: 4 }}>( {pinjaman?.anggota?.nama_lengkap || '...........................................'} )</div>
             </td>
           </tr>
         </tbody>
@@ -435,19 +434,19 @@ const FormulirPinjamanPrintable: React.FC<FormulirPinjamanPrintableProps> = ({
 
               <div
                 style={{
-                  height: 80,
+                  minHeight: 70,
                   position: 'relative',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  margin: '4px 0'
+                  margin: '6px 0'
                 }}
               >
-                {currentTtdKetua ? (
-                  <img
-                    src={currentTtdKetua}
-                    alt="Tanda Tangan Ketua"
-                    style={{ maxHeight: 75, maxWidth: 180, objectFit: 'contain' }}
+                {isDisetujui ? (
+                  <ApprovalStamp
+                    label="Disetujui secara elektronik"
+                    date={pinjaman?.tanggal_persetujuan}
+                    compact
                   />
                 ) : (
                   <div
@@ -455,7 +454,7 @@ const FormulirPinjamanPrintable: React.FC<FormulirPinjamanPrintableProps> = ({
                       border: '1px dashed #aaa',
                       borderRadius: 4,
                       width: '80%',
-                      height: '90%',
+                      padding: '14px 8px',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -463,7 +462,7 @@ const FormulirPinjamanPrintable: React.FC<FormulirPinjamanPrintableProps> = ({
                       color: '#888'
                     }}
                   >
-                    ( Tanda Tangan Ketua )
+                    ( Menunggu Persetujuan Ketua )
                   </div>
                 )}
               </div>
@@ -488,6 +487,10 @@ const FormulirPinjamanPrintable: React.FC<FormulirPinjamanPrintableProps> = ({
           </tr>
         </tbody>
       </table>
+
+      <div style={{ marginTop: 12, paddingTop: 6, borderTop: '1px dashed #999', fontSize: '10.5px', fontStyle: 'italic', textAlign: 'center', fontFamily: fontStyle, color: '#444' }}>
+        Dokumen ini disetujui secara elektronik melalui sistem SIMKOP FT UNAND dan sah tanpa tanda tangan basah.
+      </div>
     </div>
   );
 

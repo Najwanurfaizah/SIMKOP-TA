@@ -1,5 +1,6 @@
 const { Angsuran, Pinjaman, Anggota, User, Transaksi, Notifikasi, sequelize } = require('../models');
 const { sendNotificationEmail } = require('../services/emailService');
+const { logActivity } = require('../services/activityLogService');
 const { Op } = require('sequelize');
 
 // Get jadwal angsuran (Anggota)
@@ -19,12 +20,7 @@ exports.getJadwal = async (req, res) => {
     const angsuran = await Angsuran.findAll({
       where,
       include: [
-        { model: Pinjaman, as: 'pinjaman', attributes: ['nomor_pinjaman', 'jumlah_pinjaman'] },
-        {
-          model: Transaksi,
-          as: 'transaksi',
-          attributes: ['transaksi_id', 'user_id', 'tipe', 'jumlah', 'midtrans_order_id', 'payment_type', 'status', 'paid_at', 'created_at']
-        }
+        { model: Pinjaman, as: 'pinjaman', attributes: ['nomor_pinjaman', 'jumlah_pinjaman'] }
       ],
       order: [['angsuran_ke', 'ASC'], ['jatuh_tempo', 'ASC']]
     });
@@ -54,12 +50,7 @@ exports.getRiwayat = async (req, res) => {
     const angsuran = await Angsuran.findAll({
       where: { anggota_id: anggota.anggota_id, status: 'lunas' },
       include: [
-        { model: Pinjaman, as: 'pinjaman', attributes: ['nomor_pinjaman'] },
-        {
-          model: Transaksi,
-          as: 'transaksi',
-          attributes: ['transaksi_id', 'user_id', 'tipe', 'jumlah', 'midtrans_order_id', 'payment_type', 'status', 'paid_at', 'created_at']
-        }
+        { model: Pinjaman, as: 'pinjaman', attributes: ['nomor_pinjaman'] }
       ],
       order: [['tanggal_bayar', 'DESC']]
     });
@@ -88,11 +79,6 @@ exports.getMonitoring = async (req, res) => {
       {
         model: Anggota, as: 'anggota_angsuran',
         attributes: ['anggota_id', 'nama_lengkap', 'no_anggota']
-      },
-      {
-        model: Transaksi,
-        as: 'transaksi',
-        attributes: ['transaksi_id', 'user_id', 'tipe', 'jumlah', 'midtrans_order_id', 'payment_type', 'status', 'paid_at', 'created_at']
       }
     ];
 
@@ -253,6 +239,14 @@ exports.catatPembayaranManual = async (req, res) => {
           ).catch(e => console.log('Email notification non-blocking ignore error:', e.message));
         }
       }
+
+      await logActivity({
+        req,
+        activityType: 'ANGSURAN_CATAT_MANUAL',
+        description: `Bendahara mencatat pembayaran angsuran ke-${angsuran.angsuran_ke} sebesar Rp ${nominalFmt} (${payType}, status: ${newStatus})`,
+        referenceType: 'angsuran',
+        referenceId: angsuran.angsuran_id
+      });
 
       // 4. Response API format
       return res.json({
@@ -417,6 +411,14 @@ exports.bulkUpdateAngsuran = async (req, res) => {
     if (skippedCount > 0) {
       message += ` (${skippedCount} angsuran dilewati karena sudah lunas).`;
     }
+
+    await logActivity({
+      req,
+      activityType: 'ANGSURAN_BULK_UPDATE',
+      description: `Bendahara mencatat pembayaran massal ${processedCount} angsuran (${payType})`,
+      referenceType: 'angsuran',
+      referenceId: angsurans[0]?.angsuran_id || null
+    });
 
     res.json({
       message,

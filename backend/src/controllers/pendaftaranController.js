@@ -1,4 +1,5 @@
 const pendaftaranService = require('../services/pendaftaranService');
+const { logActivity } = require('../services/activityLogService');
 
 exports.getStatus = async (req, res) => {
   try {
@@ -151,6 +152,13 @@ exports.getDetailCalonAnggota = async (req, res) => {
 exports.mintaPerbaikan = async (req, res) => {
   try {
     await pendaftaranService.mintaPerbaikan(req.params.id, req.body.catatan);
+    await logActivity({
+      req,
+      activityType: 'PENDAFTARAN_PERBAIKAN',
+      description: `Bendahara meminta perbaikan pendaftaran ID #${req.params.id}: ${req.body.catatan}`,
+      referenceType: 'pendaftaran_anggota',
+      referenceId: req.params.id
+    });
     res.json({ message: 'Permintaan perbaikan berhasil dikirim.' });
   } catch (error) {
     console.error('Minta perbaikan error:', error);
@@ -164,6 +172,13 @@ exports.mintaPerbaikan = async (req, res) => {
 exports.approve = async (req, res) => {
   try {
     const noAnggota = await pendaftaranService.approve(req.params.id, req.user.user_id);
+    await logActivity({
+      req,
+      activityType: 'PENDAFTARAN_APPROVE',
+      description: `Bendahara menyetujui pendaftaran ID #${req.params.id} (No. Anggota: ${noAnggota})`,
+      referenceType: 'pendaftaran_anggota',
+      referenceId: req.params.id
+    });
     res.json({ message: 'Pendaftaran berhasil disetujui.', noAnggota });
   } catch (error) {
     console.error('Approve error:', error);

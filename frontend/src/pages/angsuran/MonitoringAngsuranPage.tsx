@@ -955,7 +955,7 @@ const MonitoringAngsuranPage = () => {
                           {formatRupiah(t.jumlah)}
                         </span>
                         <span className={`badge ${isSettled ? 'badge-success' : isPending ? 'badge-warning' : 'badge-danger'}`} style={{ fontSize: 11 }}>
-                          {isSettled ? 'Berhasil (Settlement)' : isPending ? 'Menunggu Pembayaran' : `Gagal / ${t.status}`}
+                          {isSettled ? 'Berhasil' : isPending ? 'Menunggu Pembayaran' : `Gagal / ${t.status}`}
                         </span>
                       </div>
                       <div className="grid grid-2 gap-8" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>

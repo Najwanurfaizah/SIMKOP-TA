@@ -8,10 +8,13 @@ import {
   HiOutlineCheck, 
   HiOutlinePencil, 
   HiOutlineDownload, 
-  HiOutlinePrinter 
+  HiOutlinePrinter,
+  HiOutlineDocumentText
 } from 'react-icons/hi';
 import { exportToCSV } from '../../utils/csvExport';
 import FormulirPrintable from '../../components/FormulirPrintable';
+import ApprovalStamp from '../../components/ApprovalStamp';
+import ConfirmDialog from '../../components/ConfirmDialog';
 
 export interface CalonAnggotaUser {
   email?: string;
@@ -62,7 +65,6 @@ export interface DokumenData {
   foto_ktp?: string;
   dokumen_sk_kerja?: string;
   dokumen_pendukung?: string;
-  tanda_tangan?: string;
 }
 
 export interface PendaftaranData {
@@ -81,8 +83,14 @@ const CalonAnggotaPage = () => {
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [detailModal, setDetailModal] = useState(false);
+  const [detailTab, setDetailTab] = useState<'ringkasan' | 'formulir'>('ringkasan');
   const [selectedCalon, setSelectedCalon] = useState<PendaftaranData | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [approveTarget, setApproveTarget] = useState<{ id: number | string; nama?: string } | null>(null);
+  const [perbaikanTarget, setPerbaikanTarget] = useState<{ id: number | string; nama?: string } | null>(null);
+  const [catatanPerbaikan, setCatatanPerbaikan] = useState('');
+  const [catatanError, setCatatanError] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => { fetchData(); }, [filterStatus]);
 
@@ -104,6 +112,7 @@ const CalonAnggotaPage = () => {
       const res = await pendaftaranService.getCalonAnggotaDetail(pendaftaranId);
       if (res.data.pendaftaran) {
         setSelectedCalon(res.data.pendaftaran);
+        setDetailTab('ringkasan');
         setDetailModal(true);
       }
     } catch (err: any) {
@@ -134,31 +143,50 @@ const CalonAnggotaPage = () => {
     exportToCSV(exportData, 'Calon_Anggota');
   };
 
-  const handleApprove = async (id: number | string) => {
-    if (!window.confirm('Yakin ingin menyetujui pendaftaran ini? Nomor anggota akan digenerate otomatis dan akun akan diaktifkan.')) return;
+  const handleApprove = (id: number | string, nama?: string) => {
+    setApproveTarget({ id, nama });
+  };
+
+  const confirmApprove = async () => {
+    if (!approveTarget) return;
+    setActionLoading(true);
     try {
-      await pendaftaranService.approve(id);
+      await pendaftaranService.approve(approveTarget.id);
       toast.success('Pendaftaran berhasil disetujui');
+      setApproveTarget(null);
       if (detailModal) setDetailModal(false);
       fetchData();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Gagal menyetujui pendaftaran');
+    } finally {
+      setActionLoading(false);
     }
   };
 
-  const handlePerbaikan = async (id: number | string) => {
-    const catatan = window.prompt('Masukkan catatan perbaikan (wajib diisi):');
-    if (!catatan || !catatan.trim()) {
-      toast.error('Catatan perbaikan wajib diisi');
+  const handlePerbaikan = (id: number | string, nama?: string) => {
+    setCatatanPerbaikan('');
+    setCatatanError('');
+    setPerbaikanTarget({ id, nama });
+  };
+
+  const confirmPerbaikan = async () => {
+    if (!perbaikanTarget) return;
+    if (!catatanPerbaikan.trim()) {
+      setCatatanError('Catatan perbaikan wajib diisi.');
       return;
     }
+    setActionLoading(true);
     try {
-      await pendaftaranService.perbaikan(id, catatan.trim());
+      await pendaftaranService.perbaikan(perbaikanTarget.id, catatanPerbaikan.trim());
       toast.success('Permintaan perbaikan berhasil dikirim ke calon anggota');
+      setPerbaikanTarget(null);
+      setCatatanPerbaikan('');
       if (detailModal) setDetailModal(false);
       fetchData();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Gagal mengirim permintaan perbaikan');
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -186,6 +214,7 @@ const CalonAnggotaPage = () => {
 
   return (
     <div>
+      <div className="screen-only">
       <div className="page-header">
         <h1 className="page-title">Calon Anggota</h1>
         <p className="page-subtitle">Kelola pendaftaran calon anggota koperasi</p>
@@ -251,10 +280,10 @@ const CalonAnggotaPage = () => {
                         </button>
                         {p.status === 'menunggu_verifikasi' && (
                           <>
-                            <button onClick={(e) => { e.stopPropagation(); handleApprove(p.id); }} className="btn btn-sm btn-primary" title="Setujui">
+                            <button onClick={(e) => { e.stopPropagation(); handleApprove(p.id, p.anggota?.nama_lengkap); }} className="btn btn-sm btn-primary" title="Setujui">
                               <HiOutlineCheck />
                             </button>
-                            <button onClick={(e) => { e.stopPropagation(); handlePerbaikan(p.id); }} className="btn btn-sm btn-warning" title="Minta Perbaikan">
+                            <button onClick={(e) => { e.stopPropagation(); handlePerbaikan(p.id, p.anggota?.nama_lengkap); }} className="btn btn-sm btn-warning" title="Minta Perbaikan">
                               <HiOutlinePencil />
                             </button>
                           </>
@@ -276,8 +305,35 @@ const CalonAnggotaPage = () => {
               <h3 className="card-title" style={{ margin: 0, fontSize: '1.125rem' }}>Detail Calon Anggota</h3>
               <button onClick={() => setDetailModal(false)} style={{ background: 'none', border: 'none', fontSize: 24, cursor: 'pointer', color: 'var(--text-muted)' }}>×</button>
             </div>
+
+            <div className="flex gap-8" style={{ padding: '10px 24px', borderBottom: '1px solid var(--border-color)', background: 'var(--bg-primary)' }}>
+              <button
+                type="button"
+                onClick={() => setDetailTab('ringkasan')}
+                className={`btn btn-sm ${detailTab === 'ringkasan' ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <HiOutlineEye size={15} /> Ringkasan & Berkas
+              </button>
+              <button
+                type="button"
+                onClick={() => setDetailTab('formulir')}
+                className={`btn btn-sm ${detailTab === 'formulir' ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <HiOutlineDocumentText size={15} /> Preview Formulir Pendaftaran
+              </button>
+            </div>
             
             <div style={{ padding: '24px', overflowY: 'auto', flex: 1 }}>
+              {detailTab === 'formulir' ? (
+                <FormulirPrintable
+                  form={selectedCalon.anggota}
+                  isApproved={true}
+                  approvedAt={selectedCalon.submitted_at || selectedCalon.anggota?.tanggal_daftar}
+                  mode="screen-preview"
+                />
+              ) : (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                 <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
                   <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>Nama Lengkap</p>
@@ -343,7 +399,7 @@ const CalonAnggotaPage = () => {
                   <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>Simpanan Pokok (Rp100.000)</p>
                   <div>
                     {simpananPokok?.status === 'lunas' ? (
-                      <span style={{ color: 'var(--success)', fontWeight: 600 }}>✅ Lunas (Settlement)</span>
+                      <span style={{ color: 'var(--success)', fontWeight: 600 }}>✅ Lunas</span>
                     ) : (
                       <span style={{ color: 'var(--danger)', fontWeight: 600 }}>⏳ Belum Lunas</span>
                     )}
@@ -369,7 +425,7 @@ const CalonAnggotaPage = () => {
 
                 {/* Dokumen Pendaftaran */}
                 <div style={{ gridColumn: 'span 2', background: 'var(--bg-secondary)', padding: '16px', borderRadius: '8px' }}>
-                  <p style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: 12 }}>Berkas Dokumen & Tanda Tangan</p>
+                  <p style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: 12 }}>Berkas Dokumen & Persetujuan Elektronik</p>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     
                     {/* KTP */}
@@ -411,28 +467,25 @@ const CalonAnggotaPage = () => {
                       )}
                     </div>
 
-                    {/* Tanda Tangan */}
-                    <div style={{ display: 'flex', flexDirection: 'column', padding: '10px 12px', background: 'var(--bg-primary)', borderRadius: '6px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                        <span style={{ fontWeight: 500 }}>Tanda Tangan Digital Pemohon</span>
-                        <span style={{ fontSize: '0.8rem', color: selectedCalon.dokumen?.tanda_tangan ? 'var(--success)' : 'var(--danger)' }}>
-                          {selectedCalon.dokumen?.tanda_tangan ? '✅ Tersimpan di Database' : '❌ Belum Ada'}
-                        </span>
-                      </div>
+                    {/* Persetujuan Elektronik Pemohon */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, padding: '10px 12px', background: 'var(--bg-primary)', borderRadius: '6px' }}>
                       <div>
-                        {selectedCalon.dokumen?.tanda_tangan ? (
-                          <div style={{ display: 'inline-block', background: 'white', padding: '6px', border: '1px solid #cbd5e1', borderRadius: '4px' }}>
-                            <img src={selectedCalon.dokumen.tanda_tangan} alt="Tanda Tangan" style={{ maxHeight: '90px', maxWidth: '250px', objectFit: 'contain' }} />
-                          </div>
-                        ) : (
-                          <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Tidak ada data tanda tangan</p>
-                        )}
+                        <span style={{ fontWeight: 500 }}>Persetujuan Elektronik Pemohon</span>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                          Dikonfirmasi oleh {selectedCalon.anggota?.nama_lengkap || 'Pemohon'} saat pengajuan formulir
+                        </div>
                       </div>
+                      <ApprovalStamp
+                        label="Disetujui secara elektronik"
+                        date={selectedCalon.submitted_at || selectedCalon.anggota?.tanggal_daftar}
+                        compact
+                      />
                     </div>
 
                   </div>
                 </div>
               </div>
+              )}
             </div>
 
             {/* Footer Modal dengan Aksi Lengkap */}
@@ -453,14 +506,14 @@ const CalonAnggotaPage = () => {
                   <>
                     <button 
                       type="button" 
-                      onClick={() => handlePerbaikan(selectedCalon.id)} 
+                      onClick={() => handlePerbaikan(selectedCalon.id, selectedCalon.anggota?.nama_lengkap)} 
                       className="btn btn-warning flex items-center gap-8"
                     >
                       <HiOutlinePencil /> Minta Perbaikan
                     </button>
                     <button 
                       type="button" 
-                      onClick={() => handleApprove(selectedCalon.id)} 
+                      onClick={() => handleApprove(selectedCalon.id, selectedCalon.anggota?.nama_lengkap)} 
                       className="btn btn-primary flex items-center gap-8"
                     >
                       <HiOutlineCheck /> Setujui Pendaftaran
@@ -473,12 +526,73 @@ const CalonAnggotaPage = () => {
           </div>
         </div>
       )}
+      </div>
+
+      {/* Modal Konfirmasi Setujui Pendaftaran */}
+      <ConfirmDialog
+        open={Boolean(approveTarget)}
+        variant="primary"
+        title="Setujui Pendaftaran Anggota?"
+        description={
+          <>
+            Anda akan menyetujui pendaftaran{' '}
+            <strong style={{ color: 'var(--text-primary)' }}>
+              {approveTarget?.nama || 'calon anggota ini'}
+            </strong>
+            . Nomor anggota akan digenerate otomatis dan akun akan langsung diaktifkan.
+          </>
+        }
+        confirmText="Ya, Setujui"
+        cancelText="Batal"
+        loading={actionLoading}
+        onConfirm={confirmApprove}
+        onCancel={() => setApproveTarget(null)}
+      />
+
+      {/* Modal Permintaan Perbaikan Data */}
+      <ConfirmDialog
+        open={Boolean(perbaikanTarget)}
+        variant="warning"
+        title="Minta Perbaikan Data"
+        description={
+          <>
+            Tuliskan catatan perbaikan yang jelas untuk{' '}
+            <strong style={{ color: 'var(--text-primary)' }}>
+              {perbaikanTarget?.nama || 'calon anggota ini'}
+            </strong>
+            . Catatan akan dikirim melalui notifikasi dan email.
+          </>
+        }
+        confirmText="Kirim Catatan"
+        cancelText="Batal"
+        loading={actionLoading}
+        onConfirm={confirmPerbaikan}
+        onCancel={() => setPerbaikanTarget(null)}
+      >
+        <label className="form-label" htmlFor="catatan-perbaikan-input">
+          Catatan Perbaikan <span style={{ color: 'var(--error)' }}>*</span>
+        </label>
+        <textarea
+          id="catatan-perbaikan-input"
+          className="form-textarea"
+          rows={3}
+          placeholder="Contoh: Foto KTP kurang jelas, mohon unggah ulang KTP yang dapat terbaca."
+          value={catatanPerbaikan}
+          onChange={(e) => {
+            setCatatanPerbaikan(e.target.value);
+            if (catatanError) setCatatanError('');
+          }}
+          disabled={actionLoading}
+        />
+        {catatanError && <div className="form-error">{catatanError}</div>}
+      </ConfirmDialog>
 
       {/* Komponen Cetak Formulir Terintegrasi */}
       {selectedCalon && (
         <FormulirPrintable 
           form={selectedCalon.anggota} 
-          signatureData={selectedCalon.dokumen?.tanda_tangan} 
+          isApproved={true}
+          approvedAt={selectedCalon.submitted_at || selectedCalon.anggota?.tanggal_daftar}
         />
       )}
     </div>

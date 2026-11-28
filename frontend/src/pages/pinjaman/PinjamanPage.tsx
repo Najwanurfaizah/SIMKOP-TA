@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { pinjamanService, simpananService } from '../../services';
 import toast from 'react-hot-toast';
-import SignaturePad from 'react-signature-canvas';
+import ApprovalStamp from '../../components/ApprovalStamp';
+import ConfirmDialog from '../../components/ConfirmDialog';
 import { 
   HiOutlinePlus, 
   HiOutlineExclamationCircle, 
@@ -32,7 +33,10 @@ const PinjamanPage: React.FC = () => {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<FormPengajuan>({ jumlah_pinjaman: '', tenor: '', tujuan: '' });
   const [submitting, setSubmitting] = useState(false);
-  const sigCanvas = useRef<SignaturePad | null>(null);
+  const [persetujuanPemohon, setPersetujuanPemohon] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<PinjamanSaya | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => { 
     fetchData(); 
@@ -193,8 +197,8 @@ const PinjamanPage: React.FC = () => {
       return;
     }
 
-    if (!sigCanvas.current || sigCanvas.current.isEmpty()) {
-      toast.error('Tanda tangan digital pemohon wajib dibubuhkan.');
+    if (!persetujuanPemohon) {
+      toast.error('Mohon konfirmasi persetujuan elektronik pemohon terlebih dahulu.');
       return;
     }
 
@@ -221,26 +225,43 @@ const PinjamanPage: React.FC = () => {
       return;
     }
 
-    const tanda_tangan_pemohon = sigCanvas.current.toDataURL('image/png');
-
     setSubmitting(true);
     try {
       const res = await pinjamanService.ajukan({
         jumlah_pinjaman: nominalNumber,
         tenor: tenorNumber,
         tujuan: form.tujuan,
-        tanda_tangan_pemohon
+        persetujuan_pemohon: true
       });
       toast.success(res.data?.message || 'Pengajuan pinjaman berhasil diajukan!');
       setShowForm(false);
       setForm({ jumlah_pinjaman: '', tenor: '', tujuan: '' });
-      sigCanvas.current?.clear();
+      setPersetujuanPemohon(false);
       fetchData();
     } catch (err: unknown) {
       const errorMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Gagal mengajukan pinjaman';
       toast.error(errorMsg);
     } finally { 
       setSubmitting(false); 
+    }
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget) return;
+    const loanId = cancelTarget.pinjaman_id || cancelTarget.id;
+    if (!loanId) return;
+    setCancelling(true);
+    try {
+      const res = await pinjamanService.batalkan(loanId, { catatan: cancelReason.trim() || undefined });
+      toast.success(res.data?.message || 'Pengajuan pinjaman berhasil dibatalkan');
+      setCancelTarget(null);
+      setCancelReason('');
+      fetchData();
+    } catch (err: unknown) {
+      const errorMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Gagal membatalkan pengajuan pinjaman';
+      toast.error(errorMsg);
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -252,7 +273,8 @@ const PinjamanPage: React.FC = () => {
       ditolak_bendahara: { cls: 'badge-danger', label: 'Ditolak Bendahara' },
       ditolak_ketua: { cls: 'badge-danger', label: 'Ditolak Ketua' },
       dicairkan: { cls: 'badge-success', label: 'Pinjaman Aktif' },
-      selesai: { cls: 'badge-secondary', label: 'Selesai (Lunas)' }
+      selesai: { cls: 'badge-secondary', label: 'Selesai (Lunas)' },
+      dibatalkan: { cls: 'badge-secondary', label: 'Dibatalkan' }
     };
     const item = map[status] || { cls: 'badge-secondary', label: status ? status.replace(/_/g, ' ') : '-' };
     return <span className={`badge ${item.cls}`}>{item.label}</span>;
@@ -414,12 +436,23 @@ const PinjamanPage: React.FC = () => {
                 </div>
               </div>
             </div>
-            <button 
-              onClick={() => navigate(`/pinjaman/${pendingLoan.pinjaman_id || pendingLoan.id}`)} 
-              className="btn btn-sm btn-secondary"
-            >
-              Lihat Detail Pengajuan
-            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {(pendingLoan.status === 'diajukan' || pendingLoan.status === 'ditinjau') && (
+                <button
+                  type="button"
+                  onClick={() => { setCancelReason(''); setCancelTarget(pendingLoan); }}
+                  className="btn btn-sm btn-danger"
+                >
+                  Batalkan Pengajuan
+                </button>
+              )}
+              <button 
+                onClick={() => navigate(`/pinjaman/${pendingLoan.pinjaman_id || pendingLoan.id}`)} 
+                className="btn btn-sm btn-secondary"
+              >
+                Lihat Detail Pengajuan
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -626,23 +659,29 @@ const PinjamanPage: React.FC = () => {
                 </div>
               )}
 
-              {/* TANDA TANGAN DIGITAL PEMOHON */}
+              {/* PERSETUJUAN ELEKTRONIK PEMOHON */}
               <div className="form-group" style={{ gridColumn: 'span 2' }}>
-                <div className="flex justify-between items-center mb-8">
-                  <label className="form-label" style={{ margin: 0 }}>Tanda Tangan Digital Pemohon *</label>
-                  <button
-                    type="button"
-                    onClick={() => sigCanvas.current?.clear()}
-                    style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 13 }}
-                  >
-                    Bersihkan
-                  </button>
-                </div>
-                <div style={{ border: '1.5px solid var(--border-color)', borderRadius: 8, background: '#fff', overflow: 'hidden', maxWidth: 460 }}>
-                  <SignaturePad ref={sigCanvas} canvasProps={{ width: 460, height: 160, className: 'sigCanvas' }} />
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
-                  * Bubuhkan tanda tangan Anda pada kotak di atas sebagai pemohon pinjaman resmi.
+                <label className="form-label">Persetujuan Elektronik Pemohon *</label>
+                <div style={{ border: '1.5px solid var(--border-color)', borderRadius: 8, background: 'var(--bg-secondary)', padding: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.5 }}>
+                        Saya menyatakan bahwa data permohonan pinjaman ini adalah benar dan saya menyetujui seluruh ketentuan pinjaman KPRI Fakultas Teknik Universitas Andalas.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setPersetujuanPemohon(!persetujuanPemohon)}
+                        className={`btn btn-sm ${persetujuanPemohon ? 'btn-secondary' : 'btn-primary'}`}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      >
+                        <HiOutlineCheckCircle size={16} />
+                        {persetujuanPemohon ? 'Batalkan Persetujuan' : 'Disetujui (Konfirmasi Pemohon)'}
+                      </button>
+                    </div>
+                    {persetujuanPemohon && (
+                      <ApprovalStamp label="Disetujui secara elektronik" date={new Date()} />
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -651,13 +690,13 @@ const PinjamanPage: React.FC = () => {
               <button 
                 type="submit" 
                 className="btn btn-primary" 
-                disabled={submitting || (jenisPengajuan === 'perpanjangan' && !isTransferPositive)}
+                disabled={submitting || !persetujuanPemohon || (jenisPengajuan === 'perpanjangan' && !isTransferPositive)}
               >
                 {submitting ? <span className="spinner spinner-sm"></span> : (jenisPengajuan === 'perpanjangan' ? 'Ajukan Perpanjangan Pinjaman' : 'Ajukan Pinjaman')}
               </button>
               <button 
                 type="button" 
-                onClick={() => { setShowForm(false); sigCanvas.current?.clear(); }} 
+                onClick={() => { setShowForm(false); setPersetujuanPemohon(false); }} 
                 className="btn btn-secondary"
               >
                 Batal
@@ -703,13 +742,23 @@ const PinjamanPage: React.FC = () => {
                     <td>{statusBadge(p.status)}</td>
                     <td>{p.tanggal_pengajuan ? new Date(p.tanggal_pengajuan).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}</td>
                     <td style={{ textAlign: 'center' }}>
-                      <button 
-                        onClick={() => navigate(`/pinjaman/${p.pinjaman_id || p.id}`)} 
-                        className="btn btn-sm btn-secondary flex items-center gap-4"
-                        style={{ margin: '0 auto' }}
-                      >
-                        Detail <HiOutlineArrowNarrowRight size={14} />
-                      </button>
+                      <div style={{ display: 'inline-flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
+                        <button 
+                          onClick={() => navigate(`/pinjaman/${p.pinjaman_id || p.id}`)} 
+                          className="btn btn-sm btn-secondary flex items-center gap-4"
+                        >
+                          Detail <HiOutlineArrowNarrowRight size={14} />
+                        </button>
+                        {(p.status === 'diajukan' || p.status === 'ditinjau') && (
+                          <button
+                            type="button"
+                            onClick={() => { setCancelReason(''); setCancelTarget(p); }}
+                            className="btn btn-sm btn-danger"
+                          >
+                            Batalkan
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -718,6 +767,38 @@ const PinjamanPage: React.FC = () => {
           </table>
         </div>
       </div>
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        variant="danger"
+        title="Batalkan Pengajuan Pinjaman?"
+        description={
+          <>
+            Apakah Anda yakin ingin membatalkan pengajuan pinjaman{' '}
+            <strong style={{ color: 'var(--text-primary)' }}>
+              {cancelTarget?.nomor_pinjaman}
+            </strong>{' '}
+            sebesar <strong>{formatRupiah(cancelTarget?.jumlah_pinjaman)}</strong>? Setelah dibatalkan, Anda dapat mengajukan pinjaman baru kembali.
+          </>
+        }
+        confirmText="Ya, Batalkan"
+        cancelText="Kembali"
+        loading={cancelling}
+        onConfirm={handleConfirmCancel}
+        onCancel={() => setCancelTarget(null)}
+      >
+        <label className="form-label" htmlFor="alasan-batal-pinjaman">
+          Alasan Pembatalan (Opsional)
+        </label>
+        <textarea
+          id="alasan-batal-pinjaman"
+          className="form-textarea"
+          rows={2}
+          placeholder="Contoh: Ingin mengubah nominal atau tenor pinjaman"
+          value={cancelReason}
+          onChange={(e) => setCancelReason(e.target.value)}
+          disabled={cancelling}
+        />
+      </ConfirmDialog>
     </div>
   );
 };

@@ -1,5 +1,6 @@
 const { Simpanan, Anggota, Transaksi, User, SystemSettings, Notifikasi } = require('../models');
 const { Op } = require('sequelize');
+const { logActivity } = require('../services/activityLogService');
 
 /**
  * GET /api/simpanan
@@ -266,6 +267,14 @@ exports.bulkUpdateSimpananWajib = async (req, res) => {
         }).catch(e => console.log('Notification error (ignored):', e.message));
       }
     }
+
+    await logActivity({
+      req,
+      activityType: 'SIMPANAN_WAJIB_BULK_LUNAS',
+      description: `Bendahara mencatat hasil potongan gaji untuk ${toProcess.length} simpanan wajib`,
+      referenceType: 'simpanan',
+      referenceId: toProcess[0]?.simpanan_id || null
+    });
 
     res.json({
       message: `Berhasil mencatat hasil potongan gaji untuk ${toProcess.length} simpanan wajib.`,

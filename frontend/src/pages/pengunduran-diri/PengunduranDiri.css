@@ -116,6 +116,13 @@
   padding: 3px 0;
   vertical-align: top;
   font-size: 13.5px;
+  height: auto !important;
+  border-bottom: none !important;
+}
+
+.surat-permohonan-paper td {
+  height: auto !important;
+  border-bottom: none !important;
 }
 
 .surat-label-col {

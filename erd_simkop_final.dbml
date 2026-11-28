@@ -1,0 +1,256 @@
+// Paste kode ini ke https://dbdiagram.io/d untuk visualisasi & export PNG/PDF/SVG resolusi tinggi
+
+Project SIMKOP_KPRI_FT_UNAND {
+  database_type: 'MySQL'
+  Note: 'ERD Basis Data SIMKOP KPRI FT UNAND (15 Tabel)'
+}
+
+Table roles {
+  role_id int [pk, increment]
+  nama_role varchar(50) [not null, unique]
+  deskripsi varchar(255)
+  created_at datetime
+  updated_at datetime
+}
+
+Table users {
+  user_id int [pk, increment]
+  role_id int [not null, ref: > roles.role_id]
+  email varchar(100) [unique]
+  password varchar(255) [not null]
+  nama_lengkap varchar(150)
+  no_hp varchar(20)
+  foto_profil varchar(255)
+  is_active boolean [default: true]
+  email_verified_at datetime
+  email_verification_token_hash varchar(64)
+  email_verification_expires_at datetime
+  reset_password_token_hash varchar(64)
+  reset_password_expires_at datetime
+  last_login datetime
+  created_at datetime
+  updated_at datetime
+}
+
+Table anggota {
+  anggota_id int [pk, increment]
+  user_id int [unique, ref: - users.user_id]
+  no_anggota varchar(50) [unique]
+  nip_nik varchar(50) [not null, unique]
+  nama_lengkap varchar(150) [not null]
+  tempat_lahir varchar(100)
+  tanggal_lahir date
+  jenis_kelamin enum('L', 'P')
+  alamat text
+  no_hp varchar(20)
+  status_kepegawaian enum('pns', 'non_pns') [not null]
+  unit_kerja varchar(150)
+  jabatan varchar(100)
+  pangkat_golongan varchar(100)
+  no_rekening varchar(50)
+  bank varchar(100)
+  status_keanggotaan enum('menunggu_pembayaran', 'menunggu_verifikasi', 'aktif', 'ditolak', 'mengundurkan_diri', 'nonaktif') [default: 'menunggu_pembayaran']
+  tanggal_daftar date
+  tanggal_bergabung date
+  tanggal_keluar date
+  created_at datetime
+  updated_at datetime
+}
+
+Table pendaftaran_anggota {
+  pendaftaran_id int [pk, increment]
+  user_id int [not null, ref: > users.user_id]
+  anggota_id int [not null, unique, ref: - anggota.anggota_id]
+  nip_nik varchar(50) [not null]
+  nama_lengkap varchar(150) [not null]
+  jenis_kelamin enum('L', 'P')
+  tempat_lahir varchar(100)
+  tanggal_lahir date
+  alamat text
+  no_hp varchar(20)
+  unit_kerja varchar(150)
+  jabatan varchar(100)
+  pangkat_golongan varchar(100)
+  status_kepegawaian enum('pns', 'non_pns') [not null]
+  status_pendaftaran enum('menunggu_pembayaran', 'menunggu_verifikasi', 'perlu_perbaikan', 'disetujui', 'ditolak') [default: 'menunggu_pembayaran']
+  catatan_verifikasi text
+  diverifikasi_oleh int [ref: > users.user_id]
+  tanggal_verifikasi datetime
+  submitted_at datetime
+  tracking_token_hash varchar(64)
+  tracking_token_expires_at datetime
+  created_at datetime
+  updated_at datetime
+}
+
+Table dokumen {
+  dokumen_id int [pk, increment]
+  pendaftaran_id int [not null, unique, ref: - pendaftaran_anggota.pendaftaran_id]
+  foto_ktp varchar(255)
+  pas_foto varchar(255)
+  dokumen_sk_kerja varchar(255)
+  dokumen_pendukung varchar(255)
+  created_at datetime
+  updated_at datetime
+}
+
+Table aktivasi_akun {
+  aktivasi_id int [pk, increment]
+  anggota_id int [not null, ref: > anggota.anggota_id]
+  token_hash varchar(255) [not null, unique]
+  expires_at datetime [not null]
+  used_at datetime
+  status enum('aktif', 'digunakan', 'kadaluarsa') [default: 'aktif']
+  created_at datetime
+  updated_at datetime
+}
+
+Table simpanan {
+  simpanan_id int [pk, increment]
+  anggota_id int [not null, ref: > anggota.anggota_id]
+  jenis enum('pokok', 'wajib') [not null]
+  jumlah decimal(15,2) [not null]
+  periode varchar(7)
+  due_date date
+  status enum('belum_bayar', 'pending', 'lunas', 'gagal') [default: 'belum_bayar']
+  tanggal_pembayaran datetime
+  keterangan text
+  created_at datetime
+  updated_at datetime
+}
+
+Table pinjaman {
+  pinjaman_id int [pk, increment]
+  anggota_id int [not null, ref: > anggota.anggota_id]
+  nomor_pinjaman varchar(50) [unique]
+  jenis_pinjaman enum('pertama', 'berikutnya', 'perpanjangan') [not null]
+  pinjaman_sebelumnya_id int [ref: > pinjaman.pinjaman_id]
+  jumlah_pinjaman decimal(15,2) [not null]
+  sisa_pinjaman_lama decimal(15,2) [default: 0]
+  dana_risiko decimal(15,2) [default: 0]
+  jumlah_ditransfer decimal(15,2)
+  tenor int [not null]
+  tujuan text [not null]
+  status enum('diajukan', 'ditinjau', 'disetujui_ketua', 'ditolak_bendahara', 'ditolak_ketua', 'dicairkan', 'selesai') [default: 'diajukan']
+  tanggal_pengajuan datetime
+  reviewed_by int [ref: > users.user_id]
+  tanggal_review datetime
+  catatan_bendahara text
+  approved_by int [ref: > users.user_id]
+  tanggal_persetujuan datetime
+  catatan_ketua text
+  rejected_by int [ref: > users.user_id]
+  catatan_penolakan text
+  created_at datetime
+  updated_at datetime
+}
+
+Table pencairan {
+  pencairan_id int [pk, increment]
+  pinjaman_id int [not null, unique, ref: - pinjaman.pinjaman_id]
+  tanggal_pencairan datetime
+  jumlah_pencairan decimal(15,2) [not null]
+  bank_tujuan varchar(100)
+  no_rekening_tujuan varchar(50)
+  bukti_pencairan varchar(255)
+  status enum('menunggu', 'dicairkan', 'gagal') [default: 'menunggu']
+  dicairkan_oleh int [ref: > users.user_id]
+  keterangan text
+  created_at datetime
+  updated_at datetime
+}
+
+Table angsuran {
+  angsuran_id int [pk, increment]
+  pinjaman_id int [not null, ref: > pinjaman.pinjaman_id]
+  anggota_id int [not null, ref: > anggota.anggota_id]
+  angsuran_ke int [not null]
+  jumlah_pokok decimal(15,2) [not null]
+  jumlah_jasa decimal(15,2) [not null]
+  total_angsuran decimal(15,2) [not null]
+  jumlah_dibayar decimal(15,2) [default: 0]
+  jatuh_tempo date
+  tanggal_bayar datetime
+  status enum('belum_bayar', 'pending', 'sebagian', 'lunas', 'terlambat') [default: 'belum_bayar']
+  denda decimal(15,2) [default: 0]
+  metode_pembayaran enum('potongan_gaji', 'setoran_tunai', 'transfer_manual')
+  keterangan text
+  created_at datetime
+  updated_at datetime
+
+  Indexes {
+    (pinjaman_id, angsuran_ke) [unique]
+  }
+}
+
+Table pengunduran_diri {
+  pengunduran_diri_id int [pk, increment]
+  anggota_id int [not null, ref: > anggota.anggota_id]
+  alasan text [not null]
+  status enum('diajukan', 'ditinjau', 'disetujui', 'ditolak') [default: 'diajukan']
+  tanggal_pengajuan datetime
+  tanggal_persetujuan datetime
+  disetujui_oleh int [ref: > users.user_id]
+  catatan text
+  bank_pengembalian varchar(100)
+  no_rekening_pengembalian varchar(50)
+  bukti_transfer varchar(255)
+  created_at datetime
+  updated_at datetime
+}
+
+Table transaksi {
+  transaksi_id int [pk, increment]
+  user_id int [not null, ref: > users.user_id]
+  simpanan_id int [ref: > simpanan.simpanan_id]
+  tipe enum('simpanan_pokok', 'simpanan_wajib') [not null]
+  jumlah decimal(15,2) [not null]
+  midtrans_order_id varchar(100) [not null, unique]
+  midtrans_transaction_id varchar(100)
+  payment_type varchar(50)
+  transaction_status varchar(50)
+  fraud_status varchar(50)
+  status_code varchar(10)
+  snap_token text
+  redirect_url text
+  status enum('pending', 'settlement', 'expire', 'cancel', 'deny', 'failure') [default: 'pending']
+  paid_at datetime
+  raw_response text
+  created_at datetime
+  updated_at datetime
+}
+
+Table notifikasi {
+  notifikasi_id int [pk, increment]
+  user_id int [not null, ref: > users.user_id]
+  judul varchar(150) [not null]
+  pesan text [not null]
+  tipe varchar(50)
+  link varchar(255)
+  is_read boolean [default: false]
+  read_at datetime
+  created_at datetime
+  updated_at datetime
+}
+
+Table activity_log {
+  activity_log_id int [pk, increment]
+  user_id int [ref: > users.user_id]
+  activity_type varchar(100) [not null]
+  description text
+  reference_type varchar(100)
+  reference_id int
+  ip_address varchar(45)
+  user_agent text
+  created_at datetime
+  updated_at datetime
+}
+
+Table system_settings {
+  setting_id int [pk, increment]
+  setting_key varchar(100) [not null, unique]
+  setting_value text
+  description varchar(255)
+  created_at datetime
+  updated_at datetime
+}

@@ -1,19 +1,20 @@
 const { Pinjaman, Anggota, Angsuran, User, Notifikasi, SystemSettings, Pencairan, Simpanan, Transaksi, sequelize } = require('../models');
 const { sendNotificationEmail } = require('../services/emailService');
+const { logActivity } = require('../services/activityLogService');
 const { Op } = require('sequelize');
 
 // Ajukan pinjaman (Anggota)
 exports.ajukanPinjaman = async (req, res) => {
   try {
-    const { jumlah_pinjaman, tenor, tujuan, tanda_tangan_pemohon } = req.body;
+    const { jumlah_pinjaman, tenor, tujuan, persetujuan_pemohon } = req.body;
     const anggota = await Anggota.findOne({ where: { user_id: req.user.user_id || req.user.id } });
 
     if (!anggota || anggota.status_keanggotaan !== 'aktif') {
       return res.status(400).json({ message: 'Anda bukan anggota aktif.' });
     }
 
-    if (!tanda_tangan_pemohon) {
-      return res.status(400).json({ message: 'Tanda tangan digital pemohon wajib dibubuhkan.' });
+    if (!persetujuan_pemohon) {
+      return res.status(400).json({ message: 'Persetujuan elektronik pemohon wajib dikonfirmasi.' });
     }
 
     const nominalPengajuan = parseFloat(jumlah_pinjaman);
@@ -218,7 +219,6 @@ exports.ajukanPinjaman = async (req, res) => {
       tenor: tenorPengajuan,
       tujuan,
       status: 'diajukan',
-      tanda_tangan_pemohon,
       tanggal_pengajuan: new Date()
     });
 
@@ -233,6 +233,14 @@ exports.ajukanPinjaman = async (req, res) => {
         link: `/pinjaman/${pinjaman.pinjaman_id}`
       }).catch(err => console.error('Notifikasi bendahara error:', err.message));
     }
+
+    await logActivity({
+      req,
+      activityType: 'PINJAMAN_AJUKAN',
+      description: `${anggota.nama_lengkap} mengajukan pinjaman ${nomorPinjaman} (${jenisPinjaman}) sebesar Rp ${nominalPengajuan.toLocaleString('id-ID')}`,
+      referenceType: 'pinjaman',
+      referenceId: pinjaman.pinjaman_id
+    });
 
     return res.status(201).json({ message: 'Pengajuan pinjaman berhasil.', pinjaman });
   } catch (error) {
@@ -278,21 +286,7 @@ exports.getDetail = async (req, res) => {
         },
         { 
           model: Angsuran, 
-          as: 'angsuran',
-          include: [{
-            model: Transaksi,
-            as: 'transaksi',
-            attributes: [
-              'transaksi_id', 'user_id', 'angsuran_id', 'tipe', 'jumlah',
-              'midtrans_order_id', 'midtrans_transaction_id', 'payment_type',
-              'status', 'transaction_status', 'paid_at', 'created_at'
-            ],
-            include: [{
-              model: User,
-              as: 'user',
-              attributes: ['user_id', 'nama_lengkap', 'email']
-            }]
-          }]
+          as: 'angsuran'
         },
         { model: Pencairan, as: 'pencairan' },
         { 
@@ -309,8 +303,7 @@ exports.getDetail = async (req, res) => {
         }
       ],
       order: [
-        [{ model: Angsuran, as: 'angsuran' }, 'angsuran_ke', 'ASC'],
-        [{ model: Angsuran, as: 'angsuran' }, { model: Transaksi, as: 'transaksi' }, 'transaksi_id', 'ASC']
+        [{ model: Angsuran, as: 'angsuran' }, 'angsuran_ke', 'ASC']
       ]
     });
 
@@ -416,6 +409,14 @@ exports.reviewPinjaman = async (req, res) => {
         ).catch(err => console.error('Email error:', err.message));
       }
 
+      await logActivity({
+        req,
+        activityType: 'PINJAMAN_TOLAK_BENDAHARA',
+        description: `Bendahara menolak pinjaman ${pinjaman.nomor_pinjaman}. Alasan: ${catatan || '-'}`,
+        referenceType: 'pinjaman',
+        referenceId: pinjaman.pinjaman_id
+      });
+
       return res.json({ message: 'Pinjaman ditolak oleh Bendahara.', pinjaman });
     }
 
@@ -439,6 +440,14 @@ exports.reviewPinjaman = async (req, res) => {
       }).catch(err => console.error('Notifikasi ketua error:', err.message));
     }
 
+    await logActivity({
+      req,
+      activityType: 'PINJAMAN_TERUSKAN_KETUA',
+      description: `Bendahara meneruskan pinjaman ${pinjaman.nomor_pinjaman} ke Ketua`,
+      referenceType: 'pinjaman',
+      referenceId: pinjaman.pinjaman_id
+    });
+
     res.json({ message: 'Pinjaman berhasil ditinjau dan diteruskan ke Ketua.', pinjaman });
   } catch (error) {
     console.error('Review pinjaman error:', error);
@@ -449,7 +458,7 @@ exports.reviewPinjaman = async (req, res) => {
 // Approve pinjaman (Ketua)
 exports.approvePinjaman = async (req, res) => {
   try {
-    const { catatan, tanda_tangan } = req.body;
+    const { catatan } = req.body;
     console.log(`[APPROVE PINJAMAN] Received request for ID ${req.params.id} from user ${req.user?.user_id || req.user?.id}`);
 
     const pinjaman = await Pinjaman.findByPk(req.params.id, {
@@ -468,7 +477,6 @@ exports.approvePinjaman = async (req, res) => {
     await pinjaman.update({
       status: 'disetujui_ketua',
       catatan_ketua: catatan,
-      tanda_tangan_ketua: tanda_tangan,
       approved_by: req.user.user_id || req.user.id,
       tanggal_persetujuan: new Date()
     });
@@ -508,6 +516,14 @@ exports.approvePinjaman = async (req, res) => {
         `<p>Pinjaman ${pinjaman.nomor_pinjaman} sebesar Rp ${parseFloat(pinjaman.jumlah_pinjaman).toLocaleString('id-ID')} telah disetujui.</p>`
       ).catch(err => console.error('Email error:', err.message));
     }
+
+    await logActivity({
+      req,
+      activityType: 'PINJAMAN_APPROVE_KETUA',
+      description: `Ketua menyetujui pinjaman ${pinjaman.nomor_pinjaman}`,
+      referenceType: 'pinjaman',
+      referenceId: pinjaman.pinjaman_id
+    });
 
     return res.json({ message: 'Pinjaman berhasil disetujui.', pinjaman });
   } catch (error) {
@@ -561,6 +577,14 @@ exports.rejectPinjaman = async (req, res) => {
         `<p>Pinjaman ${pinjaman.nomor_pinjaman} telah ditolak.</p><p><strong>Alasan:</strong> ${catatan || '-'}</p>`
       ).catch(err => console.error('Email error:', err.message));
     }
+
+    await logActivity({
+      req,
+      activityType: 'PINJAMAN_TOLAK_KETUA',
+      description: `Ketua menolak pinjaman ${pinjaman.nomor_pinjaman}. Alasan: ${catatan || '-'}`,
+      referenceType: 'pinjaman',
+      referenceId: pinjaman.pinjaman_id
+    });
 
     return res.json({ message: 'Pinjaman ditolak oleh Ketua.', pinjaman });
   } catch (error) {
@@ -718,6 +742,14 @@ exports.cairkanPinjaman = async (req, res) => {
       ).catch(err => console.error('Email error:', err.message));
     }
 
+    await logActivity({
+      req,
+      activityType: 'PINJAMAN_CAIRKAN',
+      description: `Bendahara mencairkan pinjaman ${pinjaman.nomor_pinjaman} sebesar Rp ${nominalPencairan.toLocaleString('id-ID')}`,
+      referenceType: 'pinjaman',
+      referenceId: pinjaman.pinjaman_id
+    });
+
     return res.json({ message: 'Pinjaman berhasil dicairkan.', pinjaman });
   } catch (error) {
     await t.rollback();
@@ -742,6 +774,69 @@ exports.getPinjamanMenunggu = async (req, res) => {
   } catch (error) {
     console.error('Get pinjaman menunggu error:', error);
     res.status(500).json({ message: 'Terjadi kesalahan server.' });
+  }
+};
+
+// Batalkan pengajuan pinjaman oleh Anggota (hanya sebelum disetujui Ketua)
+exports.batalkanPinjaman = async (req, res) => {
+  try {
+    const userId = req.user.user_id || req.user.id;
+    const anggota = await Anggota.findOne({ where: { user_id: userId } });
+    if (!anggota) {
+      return res.status(404).json({ message: 'Data anggota tidak ditemukan.' });
+    }
+
+    const pinjaman = await Pinjaman.findByPk(req.params.id);
+    if (!pinjaman) {
+      return res.status(404).json({ message: 'Data pinjaman tidak ditemukan.' });
+    }
+
+    if (pinjaman.anggota_id !== anggota.anggota_id) {
+      return res.status(403).json({ message: 'Anda tidak memiliki akses untuk membatalkan pengajuan pinjaman ini.' });
+    }
+
+    if (!['diajukan', 'ditinjau'].includes(pinjaman.status)) {
+      return res.status(400).json({
+        message: `Pengajuan pinjaman tidak dapat dibatalkan karena status saat ini adalah "${pinjaman.status.replace(/_/g, ' ')}". Pembatalan hanya dapat dilakukan sebelum disetujui Ketua.`
+      });
+    }
+
+    const prevStatus = pinjaman.status;
+    const catatanBatal = req.body?.catatan && String(req.body.catatan).trim()
+      ? String(req.body.catatan).trim()
+      : 'Dibatalkan oleh pemohon sebelum persetujuan Ketua.';
+
+    await pinjaman.update({
+      status: 'dibatalkan',
+      rejected_by: userId,
+      catatan_penolakan: catatanBatal
+    });
+
+    // Notifikasi ke Bendahara (dan Ketua jika sudah diteruskan)
+    const targetRoles = prevStatus === 'ditinjau' ? [2, 3] : [2];
+    const pengurusUsers = await User.findAll({ where: { role_id: { [Op.in]: targetRoles } } });
+    for (const u of pengurusUsers) {
+      await Notifikasi.create({
+        user_id: u.user_id,
+        judul: 'Pengajuan Pinjaman Dibatalkan',
+        pesan: `${anggota.nama_lengkap} membatalkan pengajuan pinjaman ${pinjaman.nomor_pinjaman}. Alasan: ${catatanBatal}`,
+        tipe: 'pinjaman',
+        link: `/pinjaman/${pinjaman.pinjaman_id}`
+      }).catch(err => console.error('Notifikasi batal error:', err.message));
+    }
+
+    await logActivity({
+      req,
+      activityType: 'PINJAMAN_BATALKAN',
+      description: `${anggota.nama_lengkap} membatalkan pengajuan pinjaman ${pinjaman.nomor_pinjaman}`,
+      referenceType: 'pinjaman',
+      referenceId: pinjaman.pinjaman_id
+    });
+
+    return res.json({ message: 'Pengajuan pinjaman berhasil dibatalkan.', pinjaman });
+  } catch (error) {
+    console.error('Batalkan pinjaman error:', error);
+    return res.status(500).json({ message: 'Terjadi kesalahan server saat membatalkan pinjaman.' });
   }
 };
 

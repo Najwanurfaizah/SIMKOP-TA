@@ -1,4 +1,5 @@
 import React from 'react';
+import ApprovalStamp from './ApprovalStamp';
 
 export interface FormulirData {
   nama_lengkap?: string | null;
@@ -19,10 +20,17 @@ export interface FormulirData {
 
 export interface FormulirPrintableProps {
   form?: FormulirData | null;
-  signatureData?: string | null;
+  isApproved?: boolean;
+  approvedAt?: string | Date | null;
+  mode?: 'print-only' | 'screen-preview' | 'both';
 }
 
-const FormulirPrintable: React.FC<FormulirPrintableProps> = ({ form, signatureData }) => {
+const FormulirPrintable: React.FC<FormulirPrintableProps> = ({
+  form,
+  isApproved = true,
+  approvedAt,
+  mode = 'print-only'
+}) => {
   const formatDate = (dateString?: string | Date | null): string => {
     if (!dateString) return '';
     const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -53,15 +61,14 @@ const FormulirPrintable: React.FC<FormulirPrintableProps> = ({ form, signatureDa
   const font = '"Times New Roman", Times, serif';
   const tdStyle = { padding: '2px 0', verticalAlign: 'top' as const };
 
-  return (
+  const renderDocument = () => (
     <>
-      <div className="print-only" id="formulir-cetak">
         {/* KOP SURAT */}
         <table style={{ width: '100%', marginBottom: 0 }}>
           <tbody>
             <tr>
               <td style={{ width: 90, verticalAlign: 'middle', padding: 0 }}>
-                <img src="/logo.png" alt="Logo" style={{ width: 85, height: 85 }} />
+                <img src="/logo.png" alt="Logo Koperasi" style={{ width: 80, height: 80, objectFit: 'contain', display: 'block' }} />
               </td>
               <td style={{ textAlign: 'center', verticalAlign: 'middle', padding: 0, fontFamily: font }}>
                 <div style={{ fontSize: 15, fontWeight: 'bold' }}>KOPERASI PEGAWAI NEGERI FAKULTAS TEKNIK</div>
@@ -193,32 +200,74 @@ const FormulirPrintable: React.FC<FormulirPrintableProps> = ({ form, signatureDa
           </tbody>
         </table>
 
-        {/* TTD */}
+        {/* PERSETUJUAN ELEKTRONIK */}
         <table style={{ width: '100%', fontFamily: font }}>
           <tbody>
             <tr>
-              <td style={{ width: '60%' }}></td>
+              <td style={{ width: '58%' }}></td>
               <td style={{ textAlign: 'center' }}>
                 <div>Padang, {todayFormatted}</div>
-                <div style={{ marginBottom: 5 }}>Pemohon,</div>
-                <div style={{ height: 60, position: 'relative' }}>
-                  {signatureData && (
-                    <img
-                      src={signatureData}
-                      alt="Tanda Tangan"
-                      style={{ maxHeight: 70, maxWidth: 180, objectFit: 'contain', position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}
+                <div style={{ marginBottom: 8 }}>Pemohon,</div>
+                <div style={{ minHeight: 56, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '4px 0' }}>
+                  {isApproved && (
+                    <ApprovalStamp
+                      label="Disetujui secara elektronik"
+                      date={approvedAt || form?.tanggal_daftar || form?.tanggal_bergabung || today}
+                      compact
                     />
                   )}
                 </div>
-                <div>( {form?.nama_lengkap || '...................................'} )</div>
+                <div style={{ marginTop: 6 }}>( {form?.nama_lengkap || '...................................'} )</div>
               </td>
             </tr>
           </tbody>
         </table>
-      </div>
+
+        <div style={{ marginTop: 14, paddingTop: 6, borderTop: '1px dashed #999', fontSize: 10, fontStyle: 'italic', textAlign: 'center', fontFamily: font, color: '#444' }}>
+          Dokumen ini disetujui secara elektronik melalui sistem SIMKOP FT UNAND dan sah tanpa tanda tangan basah.
+        </div>
+    </>
+  );
+
+  return (
+    <>
+      {(mode === 'screen-preview' || mode === 'both') && (
+        <div className="formulir-screen-preview">
+          {renderDocument()}
+        </div>
+      )}
+
+      {(mode === 'print-only' || mode === 'both') && (
+        <div className="print-only" id="formulir-cetak">
+          {renderDocument()}
+        </div>
+      )}
 
       <style>{`
         .print-only { display: none; }
+        .formulir-screen-preview {
+          background: #ffffff;
+          border: 1px solid #cbd5e1;
+          border-radius: 6px;
+          padding: 28px 34px;
+          color: #000000;
+          font-family: 'Times New Roman', Times, serif;
+          font-size: 13px;
+          line-height: 1.4;
+          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+        }
+        .formulir-screen-preview table {
+          border: none !important;
+          border-collapse: collapse !important;
+        }
+        .formulir-screen-preview td {
+          border: none !important;
+          height: auto !important;
+          padding: 2px 0 !important;
+          font-size: 13px !important;
+          line-height: 1.4 !important;
+          color: #000000 !important;
+        }
         @media print {
           * { margin: 0; padding: 0; }
           body { background: white !important; }
@@ -227,8 +276,7 @@ const FormulirPrintable: React.FC<FormulirPrintableProps> = ({ form, signatureDa
             padding: 0 !important; 
             margin: 0 !important; 
           }
-          .sidebar, .topbar { display: none !important; }
-          .screen-only { display: none !important; }
+          .sidebar, .topbar, .screen-only, .modal-backdrop, .formulir-screen-preview { display: none !important; }
           .print-only { 
             display: block !important; 
             width: 100%;
@@ -240,7 +288,14 @@ const FormulirPrintable: React.FC<FormulirPrintableProps> = ({ form, signatureDa
             background: white !important;
           }
           .print-only table { border: none !important; border-collapse: collapse !important; }
-          .print-only td { border: none !important; }
+          .print-only td {
+            border: none !important;
+            height: auto !important;
+            padding: 2px 0 !important;
+            font-size: 12px !important;
+            line-height: 1.35 !important;
+            color: black !important;
+          }
           .print-only img { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           @page { size: A4; margin: 0; }
         }

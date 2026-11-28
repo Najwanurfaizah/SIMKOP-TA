@@ -63,6 +63,7 @@ export interface DetailAngsuran {
   jumlah_dibayar?: number | string;
   jatuh_tempo: string;
   tanggal_bayar?: string | null;
+  metode_pembayaran?: string | null;
   keterangan?: string | null;
   status: string;
   denda?: number | string;
@@ -135,8 +136,6 @@ export interface DetailPinjaman {
   catatan_bendahara?: string | null;
   tanggal_persetujuan?: string | null;
   catatan_ketua?: string | null;
-  tanda_tangan_ketua?: string | null;
-  tanda_tangan_pemohon?: string | null;
   rejected_by?: number | string | null;
   catatan_penolakan?: string | null;
   pinjaman_sebelumnya_id?: number | string | null;

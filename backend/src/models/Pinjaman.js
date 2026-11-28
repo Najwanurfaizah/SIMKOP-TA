@@ -14,7 +14,7 @@ const Pinjaman = sequelize.define('Pinjaman', {
   tenor: { type: DataTypes.INTEGER, allowNull: false },
   tujuan: { type: DataTypes.TEXT, allowNull: false },
   status: { 
-    type: DataTypes.ENUM('diajukan', 'ditinjau', 'disetujui_ketua', 'ditolak_bendahara', 'ditolak_ketua', 'dicairkan', 'selesai'),
+    type: DataTypes.ENUM('diajukan', 'ditinjau', 'disetujui_ketua', 'ditolak_bendahara', 'ditolak_ketua', 'dicairkan', 'selesai', 'dibatalkan'),
     defaultValue: 'diajukan'
   },
   tanggal_pengajuan: { type: DataTypes.DATE },
@@ -24,8 +24,6 @@ const Pinjaman = sequelize.define('Pinjaman', {
   approved_by: { type: DataTypes.INTEGER },
   tanggal_persetujuan: { type: DataTypes.DATE },
   catatan_ketua: { type: DataTypes.TEXT },
-  tanda_tangan_ketua: { type: DataTypes.TEXT('long') },
-  tanda_tangan_pemohon: { type: DataTypes.TEXT('long') },
   rejected_by: { type: DataTypes.INTEGER },
   catatan_penolakan: { type: DataTypes.TEXT },
 

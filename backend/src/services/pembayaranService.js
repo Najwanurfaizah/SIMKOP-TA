@@ -86,58 +86,6 @@ class PembayaranService {
           }
         }
       }
-
-      if (transaksi.tipe === 'angsuran') {
-        const angsuran = await angsuranRepository.findByIdWithPinjaman(transaksi.angsuran_id);
-        if (angsuran && angsuran.status !== 'lunas') {
-          const totalDibayarSekarang = parseFloat(angsuran.jumlah_dibayar || 0) + parseFloat(transaksi.jumlah);
-          const totalTagihan = parseFloat(angsuran.total_angsuran);
-
-          let newStatus = 'sebagian';
-          if (totalDibayarSekarang >= totalTagihan) {
-            newStatus = 'lunas';
-          }
-
-          await angsuranRepository.update(angsuran, {
-            jumlah_dibayar: totalDibayarSekarang,
-            status: newStatus,
-            tanggal_bayar: new Date()
-          });
-
-          const pinjaman = angsuran.pinjaman;
-          if (pinjaman && newStatus === 'lunas') {
-            const sisaBelumLunas = await Angsuran.count({
-              where: {
-                pinjaman_id: pinjaman.pinjaman_id,
-                status: { [Op.ne]: 'lunas' }
-              }
-            });
-
-            if (sisaBelumLunas === 0) {
-              await pinjamanRepository.update(pinjaman, {
-                status: 'selesai'
-              });
-            }
-          }
-
-          const user = await userRepository.findById(transaksi.user_id);
-          await notifikasiRepository.create({
-            user_id: transaksi.user_id,
-            judul: `Pembayaran Angsuran Berhasil`,
-            pesan: `Pembayaran angsuran ke-${angsuran.angsuran_ke} sebesar Rp ${parseFloat(transaksi.jumlah).toLocaleString('id-ID')} berhasil.`,
-            tipe: 'pembayaran',
-            link: `/pinjaman/${angsuran.pinjaman_id}`
-          });
-
-          if (user) {
-            await sendNotificationEmail(
-              user.email,
-              `Pembayaran Angsuran Berhasil`,
-              `<p>Pembayaran angsuran ke-${angsuran.angsuran_ke} sebesar <strong>Rp ${parseFloat(transaksi.jumlah).toLocaleString('id-ID')}</strong> telah berhasil.</p>`
-            ).catch(e => console.log('Email failed (ignored)', e.message));
-          }
-        }
-      }
     }
   }
 }

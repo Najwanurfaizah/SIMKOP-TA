@@ -1,5 +1,4 @@
-import React, { useState, useRef } from 'react';
-import SignatureCanvas from 'react-signature-canvas';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import toast from 'react-hot-toast';
@@ -17,6 +16,7 @@ import {
   HiOutlineCheckCircle
 } from 'react-icons/hi';
 import FormulirPrintable from '../../components/FormulirPrintable';
+import ApprovalStamp from '../../components/ApprovalStamp';
 import { pendaftaranService } from '../../services';
 import FormField from '../../components/FormField';
 import InputWithIcon from '../../components/InputWithIcon';
@@ -50,16 +50,13 @@ const RegisterPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Signature state
-  const [signatureData, setSignatureData] = useState<string | null>(null);
-  const [signatureMode, setSignatureMode] = useState<'draw' | 'upload'>('draw');
-  const [isRedrawingSig, setIsRedrawingSig] = useState(false);
+  // Electronic approval state
+  const [isApproved, setIsApproved] = useState(false);
 
   // Success modal state
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [registeredTrackingToken, setRegisteredTrackingToken] = useState<string | null>(null);
 
-  const sigCanvas = useRef<SignatureCanvas>(null);
   const { register } = useAuth();
   const navigate = useNavigate();
 
@@ -137,17 +134,8 @@ const RegisterPage = () => {
     if (!form.no_telepon.trim()) return toast.error('Mohon isi nomor telepon / HP');
     if (!form.alamat.trim()) return toast.error('Mohon isi alamat rumah');
 
-    let finalSig = signatureData;
-    if (signatureMode === 'draw' && (!signatureData || isRedrawingSig)) {
-      if (!sigCanvas.current || sigCanvas.current.isEmpty()) {
-        toast.error('Mohon isi tanda tangan Anda terlebih dahulu');
-        return;
-      }
-      finalSig = sigCanvas.current.getCanvas().toDataURL('image/png');
-      setSignatureData(finalSig);
-      setIsRedrawingSig(false);
-    } else if (!finalSig) {
-      toast.error('Mohon unggah atau gambar tanda tangan Anda terlebih dahulu');
+    if (!isApproved) {
+      toast.error('Mohon klik tombol persetujuan elektronik terlebih dahulu');
       return;
     }
 
@@ -164,8 +152,8 @@ const RegisterPage = () => {
       return;
     }
 
-    if (!signatureData) {
-      toast.error('Tanda tangan belum terisi. Silakan kembali ke langkah Formulir.');
+    if (!isApproved) {
+      toast.error('Persetujuan elektronik belum dikonfirmasi. Silakan kembali ke langkah Formulir.');
       return;
     }
 
@@ -181,8 +169,7 @@ const RegisterPage = () => {
         alamat: form.alamat.trim(),
         no_telepon: form.no_telepon.trim(),
         unit_kerja: form.unit_kerja.trim(),
-        status_kepegawaian: form.status_kepegawaian,
-        tanda_tangan: signatureData
+        status_kepegawaian: form.status_kepegawaian
       });
 
       if (res.tracking_token) {
@@ -193,7 +180,6 @@ const RegisterPage = () => {
       if (files.dokumen_ktp) fd.append('dokumen_ktp', files.dokumen_ktp);
       if (files.dokumen_sk_kerja) fd.append('dokumen_sk_kerja', files.dokumen_sk_kerja);
       if (files.dokumen_pendukung) fd.append('dokumen_pendukung', files.dokumen_pendukung);
-      if (signatureData) fd.append('tanda_tangan', signatureData);
 
       try {
         await pendaftaranService.uploadDokumen(fd, res.token);
@@ -228,8 +214,6 @@ const RegisterPage = () => {
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   };
-
-  const showCanvas = signatureMode === 'draw' && (!signatureData || isRedrawingSig);
 
   return (
     <div className="auth-layout" style={{ minHeight: '100vh', padding: '32px 16px', alignItems: 'flex-start' }}>
@@ -611,130 +595,39 @@ const RegisterPage = () => {
                 </tbody>
               </table>
 
-              {/* BLOK TANDA TANGAN PEMOHON */}
+              {/* BLOK PERSETUJUAN ELEKTRONIK PEMOHON */}
               <div className="reg-sig-wrapper">
                 <div className="reg-sig-box">
                   <div style={{ fontSize: 13.5 }}>Padang, {todayFormatted}</div>
-                  <div style={{ fontSize: 13.5 }}>
+                  <div style={{ fontSize: 13.5, marginBottom: 10 }}>
                     Pemohon,<span className="reg-required">*</span>
                   </div>
 
-                  <div className="reg-sig-mode-tabs">
-                    <button
-                      type="button"
-                      className={`reg-sig-tab ${signatureMode === 'draw' ? 'active' : ''}`}
-                      onClick={() => {
-                        setSignatureMode('draw');
-                        setSignatureData(null);
-                        setIsRedrawingSig(true);
-                      }}
-                    >
-                      Gambar TTD
-                    </button>
-                    <button
-                      type="button"
-                      className={`reg-sig-tab ${signatureMode === 'upload' ? 'active' : ''}`}
-                      onClick={() => {
-                        setSignatureMode('upload');
-                        setSignatureData(null);
-                        setIsRedrawingSig(false);
-                      }}
-                    >
-                      Unggah Gambar
-                    </button>
-                  </div>
-
-                  {signatureMode === 'draw' ? (
-                    showCanvas ? (
-                      <div>
-                        <div className="reg-sig-canvas-box">
-                          <SignatureCanvas
-                            ref={sigCanvas}
-                            penColor="#000000"
-                            canvasProps={{
-                              width: 300,
-                              height: 120,
-                              className: 'sigCanvas',
-                              style: { cursor: 'crosshair', display: 'block' }
-                            }}
-                            onEnd={() => {
-                              const dataUrl = sigCanvas.current?.getCanvas().toDataURL('image/png') || null;
-                              setSignatureData(dataUrl);
-                            }}
-                          />
-                        </div>
-                        <div style={{ marginTop: 6, fontFamily: "'Source Sans 3', sans-serif" }}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              sigCanvas.current?.clear();
-                              setSignatureData(null);
-                            }}
-                            className="btn btn-secondary btn-sm"
-                            style={{ fontSize: 11.5, height: 28, padding: '0 10px' }}
-                          >
-                            Bersihkan Kanvas
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="reg-sig-preview-box">
-                        <img
-                          src={signatureData!}
-                          alt="Tanda Tangan Pemohon"
-                          style={{ maxHeight: 85, maxWidth: '100%', objectFit: 'contain' }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSignatureData(null);
-                            setIsRedrawingSig(true);
-                          }}
-                          className="btn btn-secondary btn-sm"
-                          style={{ marginTop: 8, fontSize: 11.5, height: 28, padding: '0 10px' }}
-                        >
-                          Gambar Ulang TTD
-                        </button>
-                      </div>
-                    )
+                  {isApproved ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, margin: '8px 0' }}>
+                      <ApprovalStamp label="Disetujui secara elektronik" date={today} />
+                      <button
+                        type="button"
+                        onClick={() => setIsApproved(false)}
+                        className="btn btn-secondary btn-sm"
+                        style={{ fontSize: 11.5, height: 28, padding: '0 10px', fontFamily: "'Source Sans 3', sans-serif" }}
+                      >
+                        Batalkan Persetujuan
+                      </button>
+                    </div>
                   ) : (
-                    <div style={{ fontFamily: "'Source Sans 3', sans-serif" }}>
-                      {!signatureData ? (
-                        <div className="reg-sig-preview-box" style={{ borderStyle: 'dashed' }}>
-                          <p style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>
-                            Pilih gambar tanda tangan (PNG/JPG)
-                          </p>
-                          <input
-                            type="file"
-                            accept="image/png, image/jpeg, image/jpg"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) {
-                                const reader = new FileReader();
-                                reader.onload = (ev) => setSignatureData(ev.target?.result as string);
-                                reader.readAsDataURL(file);
-                              }
-                            }}
-                            style={{ fontSize: 12, maxWidth: '100%' }}
-                          />
-                        </div>
-                      ) : (
-                        <div className="reg-sig-preview-box">
-                          <img
-                            src={signatureData}
-                            alt="Preview Tanda Tangan"
-                            style={{ maxHeight: 85, maxWidth: '100%', objectFit: 'contain' }}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setSignatureData(null)}
-                            className="btn btn-secondary btn-sm"
-                            style={{ marginTop: 8, fontSize: 11.5, height: 28, padding: '0 10px' }}
-                          >
-                            Ganti Gambar TTD
-                          </button>
-                        </div>
-                      )}
+                    <div style={{ margin: '10px 0', fontFamily: "'Source Sans 3', sans-serif" }}>
+                      <button
+                        type="button"
+                        onClick={() => setIsApproved(true)}
+                        className="btn btn-primary"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}
+                      >
+                        <HiOutlineCheckCircle size={18} /> Disetujui (Konfirmasi Pemohon)
+                      </button>
+                      <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}>
+                        Klik tombol di atas sebagai persetujuan elektronik atas pernyataan pendaftaran.
+                      </div>
                     </div>
                   )}
 
@@ -1005,7 +898,7 @@ const RegisterPage = () => {
       )}
 
       {/* PRINTABLE DOCUMENT FORMAT */}
-      <FormulirPrintable form={form} signatureData={signatureData} />
+      <FormulirPrintable form={form} isApproved={isApproved} approvedAt={today} />
     </div>
   );
 };

@@ -87,12 +87,9 @@ PengunduranDiri.belongsTo(User, { foreignKey: 'disetujui_oleh', as: 'processor',
 User.hasMany(Transaksi, { foreignKey: 'user_id', as: 'transaksi', onDelete: 'RESTRICT' });
 Transaksi.belongsTo(User, { foreignKey: 'user_id', as: 'user', onDelete: 'RESTRICT' });
 
-// Transaksi -> Simpanan/Angsuran
+// Transaksi -> Simpanan
 Simpanan.hasMany(Transaksi, { foreignKey: 'simpanan_id', as: 'transaksi', onDelete: 'SET NULL' });
 Transaksi.belongsTo(Simpanan, { foreignKey: 'simpanan_id', as: 'simpanan', onDelete: 'SET NULL' });
-
-Angsuran.hasMany(Transaksi, { foreignKey: 'angsuran_id', as: 'transaksi', onDelete: 'SET NULL' });
-Transaksi.belongsTo(Angsuran, { foreignKey: 'angsuran_id', as: 'angsuran', onDelete: 'SET NULL' });
 
 // User <-> Notifikasi (1:N)
 User.hasMany(Notifikasi, { foreignKey: 'user_id', as: 'notifikasi', onDelete: 'CASCADE' });

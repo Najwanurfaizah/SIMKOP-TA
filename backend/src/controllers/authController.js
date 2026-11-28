@@ -1,5 +1,6 @@
 const authService = require('../services/authService');
 const userRepository = require('../repositories/userRepository');
+const { logActivity } = require('../services/activityLogService');
 
 const publicUser = (user, anggota = null) => {
   const member = anggota || user.anggota || null;
@@ -38,6 +39,14 @@ const publicUser = (user, anggota = null) => {
 exports.register = async (req, res) => {
   try {
     const result = await authService.register(req.body);
+    await logActivity({
+      req,
+      userId: result.user.user_id,
+      activityType: 'REGISTER',
+      description: `Registrasi calon anggota baru (${result.anggota.nama_lengkap} / ${result.anggota.nip_nik})`,
+      referenceType: 'anggota',
+      referenceId: result.anggota.anggota_id
+    });
     return res.status(201).json({
       message: result.email_sent 
         ? 'Registrasi berhasil. Silakan verifikasi email Anda terlebih dahulu.'
@@ -67,6 +76,14 @@ exports.login = async (req, res) => {
   try {
     const { identifier, password } = req.body;
     const result = await authService.login(identifier, password);
+    await logActivity({
+      req,
+      userId: result.user.user_id,
+      activityType: 'LOGIN',
+      description: `Login berhasil (${result.user.email || identifier})`,
+      referenceType: 'users',
+      referenceId: result.user.user_id
+    });
     
     return res.json({
       message: 'Login berhasil.',

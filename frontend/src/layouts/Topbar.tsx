@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { HiOutlineBell, HiOutlineChevronDown, HiOutlineUser, HiOutlineKey, HiOutlineLogout, HiOutlineExclamationCircle, HiOutlineMenu } from 'react-icons/hi';
 import { notifikasiService, UPLOAD_BASE_URL } from '../services';
@@ -20,6 +20,29 @@ interface TopbarProps {
 const Topbar = ({ onMenuClick }: TopbarProps) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const getPageTitle = (pathname: string): string => {
+    if (pathname.startsWith('/dashboard')) return 'Dashboard';
+    if (pathname.startsWith('/simpanan/monitoring')) return 'Monitoring Simpanan';
+    if (pathname.startsWith('/simpanan')) return 'Simpanan';
+    if (pathname.startsWith('/pinjaman/approval')) return 'Approval Pinjaman';
+    if (pathname.startsWith('/pinjaman/daftar')) return 'Daftar Pinjaman';
+    if (pathname.startsWith('/pinjaman')) return 'Pinjaman';
+    if (pathname.startsWith('/angsuran/monitoring')) return 'Monitoring Angsuran';
+    if (pathname.startsWith('/angsuran')) return 'Angsuran';
+    if (pathname.startsWith('/buku-anggota')) return 'Buku Anggota';
+    if (pathname.startsWith('/pengunduran-diri')) return 'Pengunduran Diri';
+    if (pathname.startsWith('/calon-anggota')) return 'Calon Anggota';
+    if (pathname.startsWith('/migrasi-anggota')) return 'Migrasi Anggota Lama';
+    if (pathname.startsWith('/anggota')) return 'Anggota Aktif';
+    if (pathname.startsWith('/laporan')) return 'Laporan';
+    if (pathname.startsWith('/pengaturan')) return 'Pengaturan';
+    if (pathname.startsWith('/kelola-akun')) return 'Kelola Akun';
+    if (pathname.startsWith('/profil')) return 'Profil Saya';
+    if (pathname.startsWith('/ubah-password')) return 'Ubah Password';
+    return 'SIMKOP FT UNAND';
+  };
   const [showNotifications, setShowNotifications] = useState<boolean>(false);
   const [notifications, setNotifications] = useState<Notifikasi[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
@@ -35,6 +58,8 @@ const Topbar = ({ onMenuClick }: TopbarProps) => {
     admin: 'Administrator'
   };
   const displayName = user?.anggota?.nama_lengkap || user?.nama_lengkap || user?.email || 'Pengguna';
+  const currentRoleText = user?.role ? (roleLabel[user.role] || 'User') : 'User';
+  const showRoleUnderName = !displayName.toLowerCase().includes(currentRoleText.toLowerCase());
   const noAnggota = user?.anggota?.no_anggota || user?.no_anggota || null;
   const fotoUrl = (user?.anggota as { foto?: string | null } | null | undefined)?.foto
     ? `${UPLOAD_BASE_URL}/${(user?.anggota as { foto?: string | null }).foto}`
@@ -132,18 +157,25 @@ const Topbar = ({ onMenuClick }: TopbarProps) => {
         >
           <HiOutlineMenu />
         </button>
-        <h3 className="topbar-title" style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-secondary)' }}>
-          Selamat datang di SIMKOP
-        </h3>
+        <h2 className="topbar-title">
+          {getPageTitle(location.pathname)}
+        </h2>
       </div>
       
       <div className="topbar-right">
         {/* Notifications */}
         <div className="dropdown" ref={notifRef}>
-          <div className="topbar-notification" onClick={() => setShowNotifications(!showNotifications)}>
+          <button
+            type="button"
+            className="topbar-notification"
+            onClick={() => { setShowNotifications(!showNotifications); setShowProfile(false); }}
+            aria-label={`Notifikasi${unreadCount > 0 ? ` (${unreadCount} belum dibaca)` : ''}`}
+            aria-expanded={showNotifications}
+            style={{ border: 'none', background: 'transparent' }}
+          >
             <HiOutlineBell />
             {unreadCount > 0 && <span className="notification-count">{unreadCount > 9 ? '9+' : unreadCount}</span>}
-          </div>
+          </button>
           
           {showNotifications && (
             <div className="notification-panel">
@@ -156,8 +188,8 @@ const Topbar = ({ onMenuClick }: TopbarProps) => {
                 )}
               </div>
               {notifications.length === 0 ? (
-                <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                  Tidak ada notifikasi
+                <div style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: 14 }}>
+                  Tidak ada notifikasi baru
                 </div>
               ) : (
                 notifications.slice(0, 10).map((notif) => (
@@ -176,6 +208,31 @@ const Topbar = ({ onMenuClick }: TopbarProps) => {
                   </div>
                 ))
               )}
+              {user?.role === 'bendahara' && (
+                <div style={{ padding: '10px 14px', borderTop: '1px solid var(--border-color)', background: 'var(--bg-primary)', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    onClick={() => { setShowNotifications(false); navigate('/calon-anggota'); }}
+                  >
+                    Calon Anggota
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    onClick={() => { setShowNotifications(false); navigate('/pinjaman/daftar?status=diajukan'); }}
+                  >
+                    Review Pinjaman
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    onClick={() => { setShowNotifications(false); navigate('/pengunduran-diri/daftar'); }}
+                  >
+                    Pengunduran Diri
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -192,7 +249,9 @@ const Topbar = ({ onMenuClick }: TopbarProps) => {
             {renderAvatar(34)}
             <span className="topbar-profile-name">
               <span className="topbar-profile-fullname">{displayName}</span>
-              <span className="topbar-profile-role">{user?.role ? (roleLabel[user.role] || 'User') : 'User'}</span>
+              {showRoleUnderName && (
+                <span className="topbar-profile-role">{currentRoleText}</span>
+              )}
             </span>
             <HiOutlineChevronDown className="topbar-profile-chevron" />
           </button>

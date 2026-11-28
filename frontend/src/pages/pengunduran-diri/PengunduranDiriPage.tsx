@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { anggotaService, pengunduranDiriService, UPLOAD_BASE_URL } from '../../services';
 import toast from 'react-hot-toast';
-import SignatureCanvas from 'react-signature-canvas';
+import ApprovalStamp from '../../components/ApprovalStamp';
+import ConfirmDialog from '../../components/ConfirmDialog';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   HiOutlineDocumentText,
@@ -73,7 +74,6 @@ export interface PengajuanRecord {
   tanggal_persetujuan?: string | null;
   disetujui_oleh?: number | null;
   catatan?: string | null;
-  tanda_tangan?: string | null;
   created_at?: string;
   hak_pengembalian?: HakPengembalian;
   kewajiban?: KewajibanInfo;
@@ -92,6 +92,7 @@ const PengunduranDiriPage: React.FC = () => {
   const { user } = useAuth();
   const [loading, setLoading] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [showConfirmSubmit, setShowConfirmSubmit] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'form' | 'status' | 'surat_view'>('form');
 
   // Data states
@@ -108,8 +109,6 @@ const PengunduranDiriPage: React.FC = () => {
     atas_nama: '',
     pernyataan_konfirmasi: false
   });
-
-  const sigCanvas = useRef<any>(null);
 
   useEffect(() => {
     fetchInitialData();
@@ -155,12 +154,6 @@ const PengunduranDiriPage: React.FC = () => {
     }
   };
 
-  const clearSignature = () => {
-    if (sigCanvas.current) {
-      sigCanvas.current.clear();
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -194,34 +187,27 @@ const PengunduranDiriPage: React.FC = () => {
       return;
     }
     if (!form.pernyataan_konfirmasi) {
-      toast.error('Mohon centang pernyataan konfirmasi bebas kewajiban dan kebenaran data.');
+      toast.error('Mohon konfirmasi persetujuan elektronik pernyataan pengunduran diri.');
       return;
     }
 
-    // 4. Validasi Tanda Tangan
-    if (!sigCanvas.current || sigCanvas.current.isEmpty()) {
-      toast.error('Tanda tangan digital wajib digoreskan pada kolom yang disediakan.');
-      return;
-    }
+    setShowConfirmSubmit(true);
+  };
 
-    const confirmSubmit = window.confirm(
-      'Apakah Anda yakin ingin mengirim surat permohonan pengunduran diri ini? Tindakan ini akan diproses secara resmi oleh Pengurus/Bendahara Koperasi.'
-    );
-    if (!confirmSubmit) return;
-
+  const executeSubmit = async () => {
     setSubmitting(true);
     try {
-      const signatureData = sigCanvas.current.toDataURL('image/png');
       const payload = {
         alasan: form.alasan.trim(),
         bank_pengembalian: form.bank_pengembalian.trim(),
         no_rekening_pengembalian: form.no_rekening_pengembalian.trim(),
         atas_nama: form.atas_nama.trim(),
-        tanda_tangan: signatureData
+        persetujuan_pemohon: true
       };
 
       const res = await pengunduranDiriService.ajukan(payload);
       toast.success(res.data.message || 'Surat permohonan pengunduran diri berhasil dikirim.');
+      setShowConfirmSubmit(false);
 
       // Refresh data and switch to status view
       await fetchInitialData();
@@ -884,7 +870,7 @@ const PengunduranDiriPage: React.FC = () => {
                 </div>
               )}
 
-              {/* BAGIAN 6 & 7 — TANGGAL & TANDA TANGAN */}
+              {/* BAGIAN 6 & 7 — TANGGAL & PERSETUJUAN ELEKTRONIK */}
               <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 18, marginBottom: 20 }}>
                 <tbody>
                   <tr>
@@ -893,45 +879,48 @@ const PengunduranDiriPage: React.FC = () => {
                       <div style={{ fontSize: 13.5 }}>
                         Padang, {activeTab === 'form' ? formatTodayDate() : formatDate(activePengajuan?.tanggal_pengajuan || activePengajuan?.created_at)}
                       </div>
-                      <div style={{ fontSize: 13.5, marginBottom: 6 }}>Yang mengajukan,</div>
+                      <div style={{ fontSize: 13.5, marginBottom: 8 }}>Yang mengajukan,</div>
 
                       {activeTab === 'form' ? (
-                        <div style={{ margin: '8px 0' }}>
-                          <div className="sigCanvas-border">
-                            <SignatureCanvas
-                              ref={sigCanvas}
-                              penColor="#000000"
-                              canvasProps={{ width: 300, height: 120, className: 'sigCanvas' }}
-                            />
-                          </div>
-                          <div>
-                            <button
-                              type="button"
-                              onClick={clearSignature}
-                              className="btn btn-secondary btn-sm"
-                              style={{ fontSize: 11, padding: '3px 8px', marginTop: 4 }}
-                            >
-                              Hapus Tanda Tangan
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div style={{ height: 80, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          {activePengajuan?.tanda_tangan ? (
-                            <img
-                              src={activePengajuan.tanda_tangan}
-                              alt="Tanda Tangan Pemohon"
-                              style={{ maxHeight: 75, maxWidth: 200, objectFit: 'contain' }}
-                            />
+                        <div style={{ margin: '10px 0' }}>
+                          {form.pernyataan_konfirmasi ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                              <ApprovalStamp label="Disetujui secara elektronik" date={new Date()} />
+                              <button
+                                type="button"
+                                onClick={() => setForm({ ...form, pernyataan_konfirmasi: false })}
+                                className="btn btn-secondary btn-sm screen-only"
+                                style={{ fontSize: 11, padding: '3px 8px' }}
+                              >
+                                Batalkan Persetujuan
+                              </button>
+                            </div>
                           ) : (
-                            <div style={{ fontStyle: 'italic', color: '#94a3b8', fontSize: 12 }}>
-                              (Tanda Tangan Digital Tersimpan)
+                            <div className="screen-only">
+                              <button
+                                type="button"
+                                onClick={() => setForm({ ...form, pernyataan_konfirmasi: true })}
+                                className="btn btn-primary btn-sm"
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}
+                              >
+                                <HiOutlineCheckCircle size={16} /> Disetujui (Konfirmasi Pemohon)
+                              </button>
+                              <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
+                                Klik tombol di atas atau centang pernyataan untuk menyetujui secara elektronik.
+                              </div>
                             </div>
                           )}
                         </div>
+                      ) : (
+                        <div style={{ margin: '10px 0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <ApprovalStamp
+                            label="Disetujui secara elektronik"
+                            date={activePengajuan?.tanggal_pengajuan || activePengajuan?.created_at}
+                          />
+                        </div>
                       )}
 
-                      <div style={{ fontWeight: 'bold', fontSize: 13.5, marginTop: 4 }}>
+                      <div style={{ fontWeight: 'bold', fontSize: 13.5, marginTop: 6 }}>
                         ( {anggota?.nama_lengkap || '...........................................'} )
                       </div>
                       <div style={{ fontSize: 12, color: '#475569' }}>
@@ -941,6 +930,10 @@ const PengunduranDiriPage: React.FC = () => {
                   </tr>
                 </tbody>
               </table>
+
+              <div style={{ fontSize: 11, color: '#64748b', fontStyle: 'italic', textAlign: 'center', borderTop: '1px dashed #cbd5e1', paddingTop: 8 }}>
+                Dokumen ini disetujui secara elektronik melalui sistem SIMKOP FT UNAND dan sah tanpa tanda tangan basah.
+              </div>
 
               {/* SUBMIT BUTTON (HANYA MUNCUL PADA MODE FORM) */}
               {activeTab === 'form' && (
@@ -976,6 +969,18 @@ const PengunduranDiriPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={showConfirmSubmit}
+        variant="danger"
+        title="Kirim Permohonan Pengunduran Diri?"
+        description="Apakah Anda yakin ingin mengirim surat permohonan pengunduran diri ini? Tindakan ini akan diproses secara resmi oleh Pengurus/Bendahara Koperasi."
+        confirmText="Ya, Kirim Permohonan"
+        cancelText="Batal"
+        loading={submitting}
+        onConfirm={executeSubmit}
+        onCancel={() => setShowConfirmSubmit(false)}
+      />
     </div>
   );
 };

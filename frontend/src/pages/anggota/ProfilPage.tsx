@@ -28,7 +28,6 @@ export interface ProfilAnggota {
   tanggal_daftar?: string | Date | null;
   status_keanggotaan?: string;
   foto?: string | null;
-  tanda_tangan?: string | null;
 }
 
 export interface PendaftaranStatus {
@@ -166,6 +165,20 @@ const ProfilPage = () => {
   const isCalon = anggota?.status_keanggotaan === 'calon';
   const statusPend = pendaftaran?.status || 'draft';
 
+  const hitungLamaKeanggotaan = (tanggal?: string | Date | null) => {
+    if (!tanggal) return 'Baru bergabung';
+    const tglBergabung = new Date(tanggal);
+    const sekarang = new Date();
+    let bulan = (sekarang.getFullYear() - tglBergabung.getFullYear()) * 12;
+    bulan -= tglBergabung.getMonth();
+    bulan += sekarang.getMonth();
+    if (bulan <= 0) return 'Baru bergabung';
+    if (bulan < 12) return `${bulan} Bulan`;
+    const tahun = Math.floor(bulan / 12);
+    const sisaBulan = bulan % 12;
+    return sisaBulan > 0 ? `${tahun} Tahun ${sisaBulan} Bulan` : `${tahun} Tahun`;
+  };
+
   const statusLabels: Record<string, { label: string, badge: string, desc: string }> = {
     draft: { label: 'Draft', badge: 'badge-secondary', desc: 'Silakan lengkapi profil Anda' },
     menunggu_pembayaran: { label: 'Menunggu Pembayaran', badge: 'badge-warning', desc: 'Silakan lakukan pembayaran Simpanan Pokok' },
@@ -273,9 +286,19 @@ const ProfilPage = () => {
                   {anggota?.nip_nik} 
                   {user?.role === 'anggota' && ` · ${anggota?.no_anggota || 'Belum memiliki No. Anggota'}`}
                 </p>
-                <span className={`badge ${user?.role === 'bendahara' || user?.role === 'ketua' || user?.role === 'admin' ? 'badge-primary' : anggota?.status_keanggotaan === 'aktif' ? 'badge-success' : 'badge-secondary'}`}>
-                  {user?.role === 'admin' ? 'Administrator' : user?.role === 'bendahara' ? 'Bendahara' : user?.role === 'ketua' ? 'Ketua' : anggota?.status_keanggotaan === 'aktif' ? 'Anggota Aktif' : 'Calon Anggota'}
-                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+                  <span className={`badge ${user?.role === 'bendahara' || user?.role === 'ketua' || user?.role === 'admin' ? 'badge-primary' : anggota?.status_keanggotaan === 'aktif' ? 'badge-success' : 'badge-secondary'}`}>
+                    {user?.role === 'admin' ? 'Administrator' : user?.role === 'bendahara' ? 'Bendahara' : user?.role === 'ketua' ? 'Ketua' : anggota?.status_keanggotaan === 'aktif' ? 'Anggota Aktif' : 'Calon Anggota'}
+                  </span>
+                  {user?.role === 'anggota' && anggota?.status_keanggotaan === 'aktif' && (
+                    <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}>
+                      Lama Keanggotaan: <strong style={{ color: 'var(--text-primary)' }}>{hitungLamaKeanggotaan(anggota?.tanggal_bergabung)}</strong>
+                      {anggota?.tanggal_bergabung
+                        ? ` (sejak ${new Date(anggota.tanggal_bergabung).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' })})`
+                        : ''}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -442,7 +465,11 @@ const ProfilPage = () => {
       {/* PRINTABLE MEMBER FORM BLOCK AT BOTTOM (HIDDEN IN UI, ONLY FOR PRINT) */}
       {user?.role === 'anggota' && anggota && (
         <div className="print-only">
-          <FormulirPrintable form={anggota} signatureData={anggota?.tanda_tangan} />
+          <FormulirPrintable
+            form={anggota}
+            isApproved={true}
+            approvedAt={anggota?.tanggal_daftar || anggota?.tanggal_bergabung}
+          />
         </div>
       )}
     </div>

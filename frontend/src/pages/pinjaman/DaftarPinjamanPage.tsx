@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { pinjamanService } from '../../services';
 import toast from 'react-hot-toast';
 import { HiOutlineSearch, HiOutlineDownload, HiOutlineArrowNarrowRight } from 'react-icons/hi';
@@ -13,9 +13,10 @@ export interface PinjamanFilterParams {
 
 const DaftarPinjamanPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [pinjaman, setPinjaman] = useState<DaftarPinjaman[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filterStatus, setFilterStatus] = useState('');
+  const [filterStatus, setFilterStatus] = useState(() => searchParams.get('status') || '');
   const [search, setSearch] = useState('');
 
   useEffect(() => { 
@@ -44,7 +45,8 @@ const DaftarPinjamanPage: React.FC = () => {
       ditolak_bendahara: 'Ditolak Bendahara',
       ditolak_ketua: 'Ditolak Ketua',
       dicairkan: 'Pinjaman Aktif (Dicairkan)',
-      selesai: 'Selesai (Lunas)'
+      selesai: 'Selesai (Lunas)',
+      dibatalkan: 'Dibatalkan Pemohon'
     };
     return map[status] || (status ? status.replace(/_/g, ' ') : '-');
   };

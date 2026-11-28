@@ -1,13 +1,32 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { dashboardService, pendaftaranService, pembayaranService } from '../../services';
+import {
+  dashboardService,
+  pendaftaranService,
+  pembayaranService,
+  simpananService,
+  angsuranService,
+  pengaturanService,
+  pinjamanService,
+} from '../../services';
+import type { PengumumanItem } from '../../services/pengaturanService';
 import toast from 'react-hot-toast';
-import { 
-  HiOutlineUserGroup, HiOutlineCash, HiOutlineCreditCard, HiOutlineCalendar, 
+import {
+  HiOutlineUserGroup, HiOutlineCash, HiOutlineCreditCard, HiOutlineCalendar,
   HiOutlineClipboardCheck, HiOutlineArrowRight, HiOutlineExclamationCircle,
-  HiOutlineShieldCheck, HiOutlineUserCircle, HiOutlineUserAdd 
+  HiOutlineShieldCheck, HiOutlineUserCircle, HiOutlineClock, HiOutlineRefresh,
+  HiOutlineUserAdd, HiOutlineChartBar, HiOutlineArrowCircleRight
 } from 'react-icons/hi';
+import StatCard from '../../components/dashboard/StatCard';
+import QuickActions, { type QuickActionItem } from '../../components/dashboard/QuickActions';
+import TransactionTable from '../../components/dashboard/TransactionTable';
+import SavingsChartCard, { type SavingsChartPoint } from '../../components/dashboard/SavingsChartCard';
+import AnnouncementsCard from '../../components/dashboard/AnnouncementsCard';
+import ActionCard from '../../components/dashboard/ActionCard';
+import ActivityList, { type ActivityItem } from '../../components/dashboard/ActivityList';
+import DueInstallmentsTable, { type DueInstallmentItem } from '../../components/dashboard/DueInstallmentsTable';
+import MonthlySavingsBarChart, { type MonthlySavingsBarPoint } from '../../components/dashboard/MonthlySavingsBarChart';
 
 declare global {
   interface Window {
@@ -81,59 +100,361 @@ export interface PendaftaranStatusDashboard {
   nominal_simpanan_pokok?: number;
 }
 
+interface SimpananBreakdown {
+  pokok: number;
+  wajib: number;
+  sukarela: number; // TODO: Ganti dengan data dari API jika Simpanan Sukarela sudah tersedia di backend
+}
+
+interface NextAngsuranInfo {
+  nominal: number;
+  jatuhTempo: string;
+  angsuranKe?: number;
+}
+
+// TODO: Data dummy fallback untuk grafik pertumbuhan simpanan apabila anggota belum memiliki riwayat >= 2 bulan
+const DUMMY_SAVINGS_CHART: SavingsChartPoint[] = [
+  { bulan: 'Jul', total: 200000 },
+  { bulan: 'Agu', total: 300000 },
+  { bulan: 'Sep', total: 400000 },
+  { bulan: 'Okt', total: 500000 },
+  { bulan: 'Nov', total: 600000 },
+  { bulan: 'Des', total: 700000 },
+];
+
+// TODO: Data dummy fallback untuk grafik batang simpanan masuk Bendahara bila belum ada data lunas 6 bulan terakhir
+const DUMMY_MONTHLY_SAVINGS_BARS: MonthlySavingsBarPoint[] = [
+  { bulan: 'Jul', total: 400000 },
+  { bulan: 'Agu', total: 650000 },
+  { bulan: 'Sep', total: 550000 },
+  { bulan: 'Okt', total: 800000 },
+  { bulan: 'Nov', total: 950000 },
+  { bulan: 'Des', total: 1100000 },
+];
+
+const BENDAHARA_QUICK_ACTIONS: QuickActionItem[] = [
+  {
+    label: 'Catat Simpanan',
+    description: 'Catat hasil potongan gaji & monitoring simpanan',
+    to: '/simpanan/monitoring',
+    icon: <HiOutlineCash size={22} />,
+    toneBg: '#DCFCE7',
+    toneColor: '#065F46',
+  },
+  {
+    label: 'Verifikasi Calon Anggota',
+    description: 'Tinjau berkas & setujui pendaftaran baru',
+    to: '/calon-anggota',
+    icon: <HiOutlineUserAdd size={22} />,
+    toneBg: '#FEF3C7',
+    toneColor: '#B45309',
+  },
+  {
+    label: 'Lihat Laporan',
+    description: 'Rekap anggota, simpanan, pinjaman & angsuran',
+    to: '/laporan',
+    icon: <HiOutlineChartBar size={22} />,
+    toneBg: '#DBEAFE',
+    toneColor: '#1D4ED8',
+  },
+];
+
 const DashboardPage = () => {
   const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<boolean>(false);
   const [pendaftaran, setPendaftaran] = useState<PendaftaranStatusDashboard | null>(null);
   const [nominalPokok, setNominalPokok] = useState(100000);
   const [submitting, setSubmitting] = useState(false);
+  const [simpananBreakdown, setSimpananBreakdown] = useState<SimpananBreakdown>({
+    pokok: 0,
+    wajib: 0,
+    sukarela: 0,
+  });
+  const [nextAngsuran, setNextAngsuran] = useState<NextAngsuranInfo | null>(null);
+  const [savingsChart, setSavingsChart] = useState<{ points: SavingsChartPoint[]; isDummy: boolean }>({
+    points: DUMMY_SAVINGS_CHART,
+    isDummy: true,
+  });
+  const [announcements, setAnnouncements] = useState<PengumumanItem[]>([]);
+  // State khusus Dashboard Bendahara
+  const [activeLoansCount, setActiveLoansCount] = useState<number>(0);
+  const [bendaharaActivities, setBendaharaActivities] = useState<ActivityItem[]>([]);
+  const [dueInstallments, setDueInstallments] = useState<DueInstallmentItem[]>([]);
+  const [monthlySavingsBars, setMonthlySavingsBars] = useState<{
+    points: MonthlySavingsBarPoint[];
+    isDummy: boolean;
+  }>({ points: DUMMY_MONTHLY_SAVINGS_BARS, isDummy: true });
 
-  useEffect(() => {
-    fetchDashboard();
-  }, []);
+  const buildSavingsChart = (
+    totalPokok: number,
+    simpananWajibList: Array<{ periode?: string; jumlah?: number | string; status?: string }>
+  ): { points: SavingsChartPoint[]; isDummy: boolean } => {
+    const lunasWajib = (simpananWajibList || [])
+      .filter((s) => s.status === 'lunas' && s.periode)
+      .sort((a, b) => String(a.periode).localeCompare(String(b.periode)));
 
-  const fetchDashboard = async () => {
+    if (lunasWajib.length < 2) {
+      return { points: DUMMY_SAVINGS_CHART, isDummy: true };
+    }
+
+    let running = totalPokok || 0;
+    const allPoints: SavingsChartPoint[] = lunasWajib.map((s) => {
+      running += Number(s.jumlah || 0);
+      const [year, month] = String(s.periode).split('-');
+      const d = new Date(Number(year), Number(month) - 1, 1);
+      const label = d.toLocaleDateString('id-ID', { month: 'short' });
+      return { bulan: label, total: running };
+    });
+
+    return { points: allPoints.slice(-6), isDummy: false };
+  };
+
+  const fetchDashboard = useCallback(async () => {
+    setLoading(true);
+    setError(false);
     try {
       const res = await dashboardService.getDashboard();
       setData(res.data.data);
 
-      // For calon anggota, also fetch pendaftaran status
+      // Untuk anggota: ambil rincian simpanan, jadwal angsuran berikutnya, pengumuman, dan status pendaftaran secara paralel
       if (user?.role === 'anggota') {
-        try {
-          const resPend = await pendaftaranService.getStatus();
-          setPendaftaran(resPend.data.pendaftaran);
-          if (resPend.data.nominal_simpanan_pokok) {
-            setNominalPokok(resPend.data.nominal_simpanan_pokok);
+        const [pendRes, simpRes, angsRes, annRes] = await Promise.allSettled([
+          pendaftaranService.getStatus(),
+          simpananService.getSimpananSaya(),
+          angsuranService.getAngsuranSaya(),
+          pengaturanService.getPengumuman(),
+        ]);
+
+        if (annRes.status === 'fulfilled') {
+          setAnnouncements(annRes.value.data?.pengumuman || []);
+        }
+
+        if (pendRes.status === 'fulfilled') {
+          setPendaftaran(pendRes.value.data.pendaftaran);
+          if (pendRes.value.data.nominal_simpanan_pokok) {
+            setNominalPokok(pendRes.value.data.nominal_simpanan_pokok);
           }
-        } catch (e) { /* ignore if not calon */ }
+        }
+
+        if (simpRes.status === 'fulfilled') {
+          const sData = simpRes.value.data;
+          const pokok = Number(sData.totalSimpananPokok || 0);
+          const wajib = Number(sData.totalSimpananWajib || 0);
+          // TODO: Ambil totalSimpananSukarela dari API apabila jenis simpanan sukarela ditambahkan di backend
+          const sukarela = 0;
+          setSimpananBreakdown({ pokok, wajib, sukarela });
+          setSavingsChart(buildSavingsChart(pokok, sData.simpananWajib || []));
+        }
+
+        if (angsRes.status === 'fulfilled') {
+          const list = Array.isArray(angsRes.value.data?.angsuran) ? angsRes.value.data.angsuran : [];
+          const upcoming = list
+            .filter((a: any) => a.status !== 'lunas')
+            .sort((a: any, b: any) => {
+              const tA = a.jatuh_tempo ? new Date(a.jatuh_tempo).getTime() : Number.MAX_SAFE_INTEGER;
+              const tB = b.jatuh_tempo ? new Date(b.jatuh_tempo).getTime() : Number.MAX_SAFE_INTEGER;
+              return tA - tB;
+            })[0];
+
+          if (upcoming) {
+            const sisa = Math.max(
+              0,
+              Number(upcoming.total_angsuran || 0) - Number(upcoming.jumlah_dibayar || 0)
+            );
+            setNextAngsuran({
+              nominal: sisa > 0 ? sisa : Number(upcoming.total_angsuran || 0),
+              jatuhTempo: upcoming.jatuh_tempo,
+              angsuranKe: upcoming.angsuran_ke,
+            });
+          } else {
+            setNextAngsuran(null);
+          }
+        }
+      }
+
+      // Untuk Bendahara: muat data aktivitas terbaru, angsuran jatuh tempo, jumlah pinjaman aktif, dan grafik simpanan 6 bulan
+      if (user?.role === 'bendahara') {
+        const [simpRes, pinjRes, angsRes, calonRes] = await Promise.allSettled([
+          simpananService.getMonitoring({ status: 'lunas', limit: 200 }),
+          pinjamanService.getDaftar(),
+          angsuranService.getMonitoring({ limit: 100 }),
+          pendaftaranService.getCalonAnggota(),
+        ]);
+
+        const mergedActivities: ActivityItem[] = [];
+
+        // 1. Simpanan masuk (aktivitas + grafik batang 6 bulan)
+        if (simpRes.status === 'fulfilled') {
+          const rows: any[] = simpRes.value.data?.simpanan || [];
+          rows.slice(0, 6).forEach((s) => {
+            const nama = s.anggota?.nama_lengkap || 'Anggota';
+            const jenisLabel = s.jenis === 'pokok' ? 'Simpanan Pokok' : 'Simpanan Wajib';
+            mergedActivities.push({
+              id: `simp-${s.simpanan_id || s.id}`,
+              kind: 'simpanan',
+              description: `${nama} membayar ${jenisLabel}`,
+              amount: Number(s.jumlah || 0),
+              timestamp: s.tanggal_pembayaran || s.updated_at || s.created_at,
+            });
+          });
+
+          // Agregasi 6 bulan terakhir kalender
+          const now = new Date();
+          const buckets: Array<{ key: string; bulan: string; total: number }> = [];
+          for (let i = 5; i >= 0; i--) {
+            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            const bulan = d.toLocaleDateString('id-ID', { month: 'short' });
+            buckets.push({ key, bulan, total: 0 });
+          }
+
+          let hasAnySavings = false;
+          rows.forEach((s) => {
+            const dateSrc = s.tanggal_pembayaran || s.created_at;
+            if (!dateSrc) return;
+            const d = new Date(dateSrc);
+            if (isNaN(d.getTime())) return;
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            const target = buckets.find((b) => b.key === key);
+            if (target) {
+              target.total += Number(s.jumlah || 0);
+              if (Number(s.jumlah || 0) > 0) hasAnySavings = true;
+            }
+          });
+
+          if (hasAnySavings) {
+            setMonthlySavingsBars({
+              points: buckets.map(({ bulan, total }) => ({ bulan, total })),
+              isDummy: false,
+            });
+          } else {
+            setMonthlySavingsBars({ points: DUMMY_MONTHLY_SAVINGS_BARS, isDummy: true });
+          }
+        }
+
+        // 2. Pinjaman (jumlah aktif + pengajuan terbaru)
+        if (pinjRes.status === 'fulfilled') {
+          const loans: any[] = pinjRes.value.data?.pinjaman || [];
+          const aktifCount = loans.filter(
+            (p) => p.status === 'dicairkan' || p.status === 'disetujui_ketua'
+          ).length;
+          setActiveLoansCount(aktifCount);
+
+          loans.slice(0, 6).forEach((p) => {
+            const nama = p.anggota?.nama_lengkap || 'Anggota';
+            mergedActivities.push({
+              id: `pinj-${p.pinjaman_id || p.id}`,
+              kind: 'pinjaman',
+              description: `${nama} mengajukan pinjaman ${p.nomor_pinjaman || ''}`.trim(),
+              amount: Number(p.jumlah_pinjaman || 0),
+              timestamp: p.tanggal_pengajuan || p.created_at,
+            });
+          });
+        }
+
+        // 3. Angsuran (jatuh tempo <= 7 hari / menunggak + pelunasan terbaru)
+        if (angsRes.status === 'fulfilled') {
+          const angList: any[] = angsRes.value.data?.angsuran || [];
+          const todayStart = new Date();
+          todayStart.setHours(0, 0, 0, 0);
+          const sevenDaysLater = new Date(todayStart);
+          sevenDaysLater.setDate(sevenDaysLater.getDate() + 7);
+
+          const dueRows: DueInstallmentItem[] = angList
+            .filter((a) => {
+              if (a.status === 'lunas') return false;
+              if (a.status === 'terlambat') return true;
+              if (!a.jatuh_tempo) return false;
+              const jt = new Date(a.jatuh_tempo);
+              jt.setHours(0, 0, 0, 0);
+              return jt <= sevenDaysLater;
+            })
+            .sort((a, b) => {
+              const tA = a.jatuh_tempo ? new Date(a.jatuh_tempo).getTime() : Number.MAX_SAFE_INTEGER;
+              const tB = b.jatuh_tempo ? new Date(b.jatuh_tempo).getTime() : Number.MAX_SAFE_INTEGER;
+              return tA - tB;
+            })
+            .slice(0, 6)
+            .map((a) => {
+              const jt = a.jatuh_tempo ? new Date(a.jatuh_tempo) : null;
+              if (jt) jt.setHours(0, 0, 0, 0);
+              const isOverdue = a.status === 'terlambat' || Boolean(jt && jt < todayStart);
+              const sisa = Math.max(
+                0,
+                Number(a.total_angsuran || 0) - Number(a.jumlah_dibayar || 0)
+              );
+              return {
+                id: a.angsuran_id || a.id,
+                namaAnggota: a.anggota_angsuran?.nama_lengkap || a.anggota?.nama_lengkap || 'Anggota',
+                nominal: sisa > 0 ? sisa : Number(a.total_angsuran || 0),
+                jatuhTempo: a.jatuh_tempo,
+                isOverdue,
+              };
+            });
+
+          setDueInstallments(dueRows);
+
+          angList
+            .filter((a) => a.status === 'lunas' && a.tanggal_bayar)
+            .slice(0, 5)
+            .forEach((a) => {
+              const nama = a.anggota_angsuran?.nama_lengkap || a.anggota?.nama_lengkap || 'Anggota';
+              mergedActivities.push({
+                id: `angs-${a.angsuran_id || a.id}`,
+                kind: 'angsuran',
+                description: `${nama} melunasi angsuran ke-${a.angsuran_ke || ''}`.trim(),
+                amount: Number(a.jumlah_dibayar || a.total_angsuran || 0),
+                timestamp: a.tanggal_bayar,
+              });
+            });
+        }
+
+        // 4. Calon anggota baru
+        if (calonRes.status === 'fulfilled') {
+          const calonList: any[] = calonRes.value.data?.pendaftaran || [];
+          calonList.slice(0, 5).forEach((c) => {
+            const nama = c.anggota?.nama_lengkap || c.nama_lengkap || 'Calon Anggota';
+            mergedActivities.push({
+              id: `calon-${c.pendaftaran_id || c.id}`,
+              kind: 'calon_anggota',
+              description: `${nama} mendaftar sebagai calon anggota baru`,
+              amount: null,
+              timestamp: c.submitted_at || c.created_at,
+            });
+          });
+        }
+
+        mergedActivities.sort(
+          (a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime()
+        );
+        setBendaharaActivities(mergedActivities.slice(0, 5));
       }
     } catch (err) {
+      setError(true);
       toast.error('Gagal memuat dashboard');
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?.role]);
+
+  useEffect(() => {
+    fetchDashboard();
+  }, [fetchDashboard]);
 
   const formatRupiah = (num: number | undefined) => {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(num || 0);
   };
 
-  const hitungLamaKeanggotaan = (tanggal?: string) => {
-    if (!tanggal) return 'Baru bergabung';
-    const tglBergabung = new Date(tanggal);
-    const sekarang = new Date();
-    
-    let bulan = (sekarang.getFullYear() - tglBergabung.getFullYear()) * 12;
-    bulan -= tglBergabung.getMonth();
-    bulan += sekarang.getMonth();
-    
-    if (bulan <= 0) return 'Baru bergabung';
-    if (bulan < 12) return `${bulan} Bulan`;
-    const tahun = Math.floor(bulan / 12);
-    const sisaBulan = bulan % 12;
-    return sisaBulan > 0 ? `${tahun} Tahun ${sisaBulan} Bulan` : `${tahun} Tahun`;
+  const formatTanggalPendek = (tanggal?: string) => {
+    if (!tanggal) return '-';
+    return new Date(tanggal).toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
   };
 
   const handleBayarSimpananPokok = async () => {
@@ -172,7 +493,7 @@ const DashboardPage = () => {
     }
   };
 
-  if (loading) {
+  if (loading && user?.role !== 'anggota' && user?.role !== 'bendahara') {
     return <div className="loading-page"><div className="spinner"></div><p>Memuat dashboard...</p></div>;
   }
 
@@ -182,18 +503,47 @@ const DashboardPage = () => {
 
   // Dashboard Anggota
   if (user?.role === 'anggota') {
+    const pinjamanAktifJumlah = Number(data?.pinjamanAktif?.jumlah || 0);
+    const hasPinjamanAktif = pinjamanAktifJumlah > 0;
+    const angsuranCount = Number(data?.angsuranBelumBayar || 0);
+
+    if (error && !loading) {
+      return (
+        <div className="card dashboard-error-card" role="alert">
+          <div className="dashboard-error-icon" aria-hidden="true">
+            <HiOutlineExclamationCircle size={32} />
+          </div>
+          <h2 className="dashboard-error-title">Gagal memuat data</h2>
+          <p className="dashboard-error-desc">
+            Terjadi gangguan saat mengambil ringkasan akun Anda. Periksa koneksi internet lalu coba lagi.
+          </p>
+          <button
+            type="button"
+            onClick={fetchDashboard}
+            className="btn btn-primary"
+            style={{ minHeight: 44, padding: '0 24px' }}
+          >
+            <HiOutlineRefresh size={18} /> Coba Lagi
+          </button>
+        </div>
+      );
+    }
+
     return (
-      <div>
-        <div className="page-header">
-          <h1 className="page-title">Dashboard</h1>
+      <div className="anggota-dashboard">
+        <div className="page-header dashboard-greeting-header">
+          <h1 className="page-title">
+            Halo, {data?.namaLengkap || user?.anggota?.nama_lengkap || user?.nama_lengkap || 'Anggota'}
+          </h1>
           <p className="page-subtitle">
-            Selamat datang, {data?.namaLengkap || 'Calon Anggota'}! 
-            {data?.noAnggota ? ` (No. Anggota: ${data.noAnggota})` : 'Selesaikan pendaftaran Anda untuk menjadi anggota aktif.'}
+            {data?.noAnggota
+              ? `No. Anggota: ${data.noAnggota} · Ringkasan simpanan dan pinjaman Anda di KPRI FT UNAND`
+              : 'Selesaikan pendaftaran Anda untuk menjadi anggota aktif KPRI FT UNAND.'}
           </p>
         </div>
 
         {/* SIMPANAN POKOK NOTIFICATION BANNER */}
-        {needPayPokok && (
+        {!loading && needPayPokok && (
           <div className="card" style={{ marginBottom: 24, border: '1px solid var(--warning)', background: 'linear-gradient(135deg, rgba(245,158,11,0.08), rgba(245,158,11,0.02))' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
@@ -202,16 +552,16 @@ const DashboardPage = () => {
                 </div>
                 <div>
                   <h4 style={{ margin: 0, color: 'var(--text-primary)', fontSize: 16 }}>Pembayaran Simpanan Pokok</h4>
-                  <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: 13 }}>
-                    Silakan bayar Simpanan Pokok sebesar <strong style={{ color: 'var(--warning)' }}>{formatRupiah(nominalPokok)}</strong> untuk melanjutkan proses pendaftaran keanggotaan.
+                  <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: 14 }}>
+                    Silakan bayar Simpanan Pokok sebesar <strong style={{ color: 'var(--warning-text)' }}>{formatRupiah(nominalPokok)}</strong> untuk melanjutkan proses pendaftaran keanggotaan.
                   </p>
                 </div>
               </div>
-              <button 
-                onClick={handleBayarSimpananPokok} 
-                className="btn btn-primary" 
+              <button
+                onClick={handleBayarSimpananPokok}
+                className="btn btn-primary"
                 disabled={submitting}
-                style={{ flexShrink: 0 }}
+                style={{ flexShrink: 0, minHeight: 44 }}
               >
                 {submitting ? <span className="spinner spinner-sm"></span> : 'Bayar Sekarang'}
               </button>
@@ -219,78 +569,85 @@ const DashboardPage = () => {
           </div>
         )}
 
-        {/* 4 STAT CARDS IN 1 ROW */}
-        <div className="grid grid-4" style={{ marginBottom: 24 }}>
-          <div className="stat-card hover-card" onClick={() => navigate('/simpanan')}>
-            <div className="stat-icon" style={{ background: 'var(--success-light)', color: 'var(--success)' }}>
-              <HiOutlineCash />
-            </div>
-            <div className="stat-value">{formatRupiah(data?.totalSimpanan)}</div>
-            <div className="stat-label">Total Simpanan</div>
-          </div>
+        {/* 4 KARTU RINGKASAN */}
+        <div className="dashboard-stat-grid">
+          <StatCard
+            loading={loading}
+            tone="emerald"
+            icon={<HiOutlineCash size={22} />}
+            label="Total Simpanan"
+            value={formatRupiah(data?.totalSimpanan)}
+            onClick={() => navigate('/simpanan')}
+            footer={
+              <div className="simpanan-breakdown" title="Rincian Simpanan Pokok, Wajib, dan Sukarela">
+                <span>Pokok: <strong>{formatRupiah(simpananBreakdown.pokok)}</strong></span>
+                <span>Wajib: <strong>{formatRupiah(simpananBreakdown.wajib)}</strong></span>
+                <span>Sukarela: <strong>{formatRupiah(simpananBreakdown.sukarela)}</strong></span>
+              </div>
+            }
+          />
 
-          <div className="stat-card hover-card" onClick={() => navigate('/pinjaman')}>
-            <div className="stat-icon" style={{ background: 'var(--info-light)', color: 'var(--info)' }}>
-              <HiOutlineCreditCard />
-            </div>
-            <div className="stat-value">{data?.pinjamanAktif ? formatRupiah(data.pinjamanAktif.jumlah) : '-'}</div>
-            <div className="stat-label">Pinjaman Aktif</div>
-          </div>
+          <StatCard
+            loading={loading}
+            tone="blue"
+            icon={<HiOutlineCreditCard size={22} />}
+            label="Pinjaman Aktif"
+            value={hasPinjamanAktif ? formatRupiah(pinjamanAktifJumlah) : 'Rp 0'}
+            subtitle={
+              hasPinjamanAktif
+                ? 'Sedang berjalan · Lihat rincian pinjaman'
+                : 'Anda belum memiliki pinjaman'
+            }
+            onClick={() => navigate('/pinjaman')}
+          />
 
-          <div className="stat-card hover-card" onClick={() => navigate('/angsuran')}>
-            <div className="stat-icon" style={{ background: 'var(--warning-light)', color: 'var(--warning)' }}>
-              <HiOutlineCalendar />
-            </div>
-            <div className="stat-value">{data?.angsuranBelumBayar || 0}</div>
-            <div className="stat-label">Angsuran Belum Bayar</div>
-          </div>
+          <StatCard
+            loading={loading}
+            tone="amber"
+            icon={<HiOutlineCalendar size={22} />}
+            label="Angsuran Belum Bayar"
+            value={`${angsuranCount} Tagihan`}
+            subtitle={
+              angsuranCount > 0
+                ? 'Periksa jadwal angsuran Anda'
+                : 'Semua angsuran sudah lunas'
+            }
+            onClick={() => navigate('/angsuran')}
+          />
 
-          <div className="stat-card">
-            <div className="stat-icon" style={{ background: 'var(--primary-100)', color: 'var(--primary-600)' }}>
-              <HiOutlineUserGroup />
-            </div>
-            <div className="stat-value" style={{ fontSize: 18 }}>{hitungLamaKeanggotaan(data?.tanggalBergabung)}</div>
-            <div className="stat-label">Lama Keanggotaan</div>
-          </div>
+          <StatCard
+            loading={loading}
+            tone="teal"
+            icon={<HiOutlineClock size={22} />}
+            label="Angsuran Berikutnya"
+            value={nextAngsuran ? formatRupiah(nextAngsuran.nominal) : 'Tidak ada tagihan'}
+            subtitle={
+              nextAngsuran
+                ? `Jatuh tempo: ${formatTanggalPendek(nextAngsuran.jatuhTempo)}`
+                : 'Tidak ada jadwal jatuh tempo aktif'
+            }
+            onClick={() => navigate('/angsuran')}
+          />
         </div>
 
+        {/* AKSI CEPAT */}
+        <QuickActions />
+
         {/* TRANSAKSI TERAKHIR */}
-        <div className="card" style={{ marginTop: '2rem' }}>
-          <h3 style={{ marginBottom: 16, borderBottom: '1px solid var(--border)', paddingBottom: 12 }}>Transaksi Terakhir</h3>
-          <div className="table-container">
-            <table style={{ width: '100%', textAlign: 'left', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ background: 'var(--bg-secondary)', borderBottom: '2px solid var(--border)' }}>
-                  <th style={{ padding: '12px 16px', fontWeight: 600 }}>Tanggal</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600 }}>Jenis Transaksi</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600 }}>Jumlah</th>
-                  <th style={{ padding: '12px 16px', fontWeight: 600 }}>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data?.transaksiTerbaru && data.transaksiTerbaru.length > 0 ? (
-                  data.transaksiTerbaru.map((trx) => (
-                    <tr key={trx.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td style={{ padding: '12px 16px' }}>{new Date(trx.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
-                      <td style={{ padding: '12px 16px', textTransform: 'capitalize' }}>{trx.tipe.replace('_', ' ')}</td>
-                      <td style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--primary-600)' }}>{formatRupiah(trx.jumlah)}</td>
-                      <td style={{ padding: '12px 16px' }}>
-                        <span className={`badge badge-${trx.status === 'settlement' ? 'success' : trx.status === 'pending' ? 'warning' : 'danger'}`}>
-                          {trx.status === 'settlement' ? 'Berhasil' : trx.status === 'pending' ? 'Pending' : 'Gagal'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={4} style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                      Belum ada histori transaksi
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+        <TransactionTable
+          transactions={data?.transaksiTerbaru || []}
+          loading={loading}
+          viewAllPath="/buku-anggota"
+        />
+
+        {/* BAGIAN TAMBAHAN: GRAFIK PERTUMBUHAN SIMPANAN & PENGUMUMAN KOPERASI */}
+        <div className="dashboard-secondary-grid">
+          <SavingsChartCard
+            data={savingsChart.points}
+            isDummy={savingsChart.isDummy}
+            loading={loading}
+          />
+          <AnnouncementsCard announcements={announcements} loading={loading} />
         </div>
       </div>
     );
@@ -298,45 +655,140 @@ const DashboardPage = () => {
 
   // Dashboard Bendahara
   if (user?.role === 'bendahara') {
+    const todayLabel = new Date().toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    if (error && !loading) {
+      return (
+        <div className="card dashboard-error-card" role="alert">
+          <div className="dashboard-error-icon" aria-hidden="true">
+            <HiOutlineExclamationCircle size={32} />
+          </div>
+          <h2 className="dashboard-error-title">Gagal memuat data</h2>
+          <p className="dashboard-error-desc">
+            Terjadi gangguan saat mengambil ringkasan operasional koperasi. Silakan coba lagi.
+          </p>
+          <button
+            type="button"
+            onClick={fetchDashboard}
+            className="btn btn-primary"
+            style={{ minHeight: 44, padding: '0 24px' }}
+          >
+            <HiOutlineRefresh size={18} /> Coba Lagi
+          </button>
+        </div>
+      );
+    }
+
+    const totalPinjamanAktifVal = Number(data?.totalPinjamanAktif || 0);
+
     return (
-      <div>
-        <div className="page-header">
+      <div className="anggota-dashboard">
+        <div className="page-header dashboard-greeting-header">
           <h1 className="page-title">Dashboard Bendahara</h1>
-          <p className="page-subtitle">Berikut adalah ringkasan operasional keuangan dan keanggotaan koperasi.</p>
+          <p className="page-subtitle">
+            Pantau antrean verifikasi hari ini serta ringkasan operasional keuangan dan keanggotaan KPRI FT UNAND.
+          </p>
         </div>
 
-        <div className="grid grid-3" style={{ marginBottom: 24, rowGap: 24 }}>
-          <div className="stat-card hover-card" onClick={() => navigate('/anggota')}>
-            <div className="stat-icon" style={{ background: 'var(--success-light)', color: 'var(--success)' }}><HiOutlineUserGroup /></div>
-            <div className="stat-value">{data?.totalAnggotaAktif || 0}</div>
-            <div className="stat-label">Anggota Aktif</div>
+        {/* KELOMPOK 1: PERLU TINDAKAN */}
+        <section aria-label="Perlu Tindakan">
+          <h2 className="dashboard-section-title" style={{ margin: 0 }}>Perlu Tindakan</h2>
+          <p className="bendahara-section-subtitle">
+            Antrean verifikasi dan persetujuan yang memerlukan tindak lanjut Bendahara
+          </p>
+          <div className="bendahara-cards-grid">
+            <ActionCard
+              loading={loading}
+              icon={<HiOutlineClipboardCheck size={22} />}
+              label="Calon Anggota Menunggu"
+              count={Number(data?.calonAnggotaMenunggu || 0)}
+              to="/calon-anggota"
+            />
+            <ActionCard
+              loading={loading}
+              icon={<HiOutlineCreditCard size={22} />}
+              label="Pinjaman Perlu Review"
+              count={Number(data?.pinjamanMenungguReview || 0)}
+              to="/pinjaman/daftar?status=diajukan"
+            />
+            <ActionCard
+              loading={loading}
+              icon={<HiOutlineArrowCircleRight size={22} />}
+              label="Pengunduran Diri Menunggu"
+              count={Number(data?.pengunduranDiriMenunggu || 0)}
+              to="/pengunduran-diri/daftar"
+            />
           </div>
-          <div className="stat-card hover-card" onClick={() => navigate('/calon-anggota')}>
-            <div className="stat-icon" style={{ background: 'var(--warning-light)', color: 'var(--warning)' }}><HiOutlineClipboardCheck /></div>
-            <div className="stat-value">{data?.calonAnggotaMenunggu || 0}</div>
-            <div className="stat-label">Calon Anggota Menunggu</div>
+        </section>
+
+        {/* KELOMPOK 2: RINGKASAN */}
+        <section aria-label="Ringkasan">
+          <h2 className="dashboard-section-title" style={{ margin: 0 }}>Ringkasan</h2>
+          <p className="bendahara-section-subtitle">
+            Kondisi keanggotaan dan keuangan koperasi terkini
+          </p>
+          <div className="bendahara-cards-grid">
+            <StatCard
+              loading={loading}
+              tone="emerald"
+              icon={<HiOutlineUserGroup size={22} />}
+              label="Anggota Aktif"
+              value={Number(data?.totalAnggotaAktif || 0)}
+              subtitle={`per ${todayLabel}`}
+              to="/anggota"
+            />
+            <StatCard
+              loading={loading}
+              tone="emerald"
+              icon={<HiOutlineCash size={22} />}
+              label="Total Simpanan Masuk"
+              value={formatRupiah(Number(data?.totalSimpananMasuk || 0))}
+              subtitle={`per ${todayLabel}`}
+              to="/simpanan/monitoring"
+            />
+            <StatCard
+              loading={loading}
+              tone={totalPinjamanAktifVal > 0 ? 'emerald' : 'neutral'}
+              icon={<HiOutlineCreditCard size={22} />}
+              label="Total Pinjaman Aktif"
+              value={formatRupiah(totalPinjamanAktifVal)}
+              subtitle={
+                activeLoansCount > 0
+                  ? `dari ${activeLoansCount} pinjaman aktif`
+                  : 'Belum ada pinjaman aktif'
+              }
+              to="/pinjaman/daftar"
+            />
           </div>
-          <div className="stat-card">
-            <div className="stat-icon" style={{ background: 'var(--info-light)', color: 'var(--info)' }}><HiOutlineCash /></div>
-            <div className="stat-value">{formatRupiah(data?.totalSimpananMasuk)}</div>
-            <div className="stat-label">Total Simpanan Masuk</div>
-          </div>
-          <div className="stat-card hover-card" onClick={() => navigate('/pinjaman/daftar')}>
-            <div className="stat-icon" style={{ background: 'var(--danger-light)', color: 'var(--danger)' }}><HiOutlineCreditCard /></div>
-            <div className="stat-value">{data?.pinjamanMenungguReview || 0}</div>
-            <div className="stat-label">Pinjaman Perlu Review</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-icon" style={{ background: 'var(--info-light)', color: 'var(--info)' }}><HiOutlineCreditCard /></div>
-            <div className="stat-value">{formatRupiah(data?.totalPinjamanAktif)}</div>
-            <div className="stat-label">Total Pinjaman Aktif</div>
-          </div>
-          <div className="stat-card hover-card" onClick={() => navigate('/pengunduran-diri/daftar')}>
-            <div className="stat-icon" style={{ background: 'var(--warning-light)', color: 'var(--warning)' }}><HiOutlineArrowRight /></div>
-            <div className="stat-value">{data?.pengunduranDiriMenunggu || 0}</div>
-            <div className="stat-label">Pengunduran Diri</div>
-          </div>
+        </section>
+
+        {/* AKSI CEPAT */}
+        <QuickActions actions={BENDAHARA_QUICK_ACTIONS} />
+
+        {/* AKTIVITAS TERBARU & ANGSURAN JATUH TEMPO */}
+        <div className="bendahara-main-grid">
+          <ActivityList
+            items={bendaharaActivities}
+            loading={loading}
+            viewAllPath="/laporan"
+          />
+          <DueInstallmentsTable
+            items={dueInstallments}
+            loading={loading}
+            viewAllPath="/angsuran/monitoring"
+          />
         </div>
+
+        {/* GRAFIK BATANG SIMPANAN MASUK PER BULAN */}
+        <MonthlySavingsBarChart
+          data={monthlySavingsBars.points}
+          isDummy={monthlySavingsBars.isDummy}
+          loading={loading}
+        />
       </div>
     );
   }

@@ -29,6 +29,12 @@
   font-size: 13px;
 }
 
+.formulir-pinjaman-document td {
+  height: auto !important;
+  border-bottom: none !important;
+  color: #000000;
+}
+
 .print-only-container {
   display: none;
 }

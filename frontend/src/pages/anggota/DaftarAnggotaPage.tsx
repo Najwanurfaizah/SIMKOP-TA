@@ -10,9 +10,13 @@ import {
   HiOutlineClipboardCopy, 
   HiOutlineRefresh,
   HiOutlineDocumentDownload,
-  HiOutlineBookOpen
+  HiOutlineBookOpen,
+  HiOutlineDocumentText,
+  HiOutlinePrinter,
+  HiOutlineUser
 } from 'react-icons/hi';
 import { exportToCSV } from '../../utils/csvExport';
+import FormulirPrintable from '../../components/FormulirPrintable';
 
 interface AnggotaUser {
   email?: string;
@@ -25,6 +29,7 @@ export interface Anggota {
   anggota_id?: number | string;
   no_anggota?: string | null;
   nama_lengkap: string;
+  jenis_kelamin?: string | null;
   nip_nik?: string | null;
   pekerjaan?: string | null;
   status_kepegawaian?: string | null;
@@ -39,6 +44,7 @@ export interface Anggota {
   pangkat_golongan?: string | null;
   alamat?: string | null;
   tanggal_bergabung?: string | null;
+  tanggal_daftar?: string | null;
 }
 
 interface Pagination {
@@ -74,6 +80,7 @@ const DaftarAnggotaPage = () => {
   
   const [submitting, setSubmitting] = useState(false);
   const [detailModal, setDetailModal] = useState(false);
+  const [detailTab, setDetailTab] = useState<'profil' | 'formulir'>('profil');
   const [selectedAnggota, setSelectedAnggota] = useState<Anggota | null>(null);
   const [aktivasiToken, setAktivasiToken] = useState<string | null>(null);
   const [isActivated, setIsActivated] = useState<boolean>(false);
@@ -144,8 +151,9 @@ const DaftarAnggotaPage = () => {
   };
 
 
-  const loadDetailAnggota = async (item: Anggota) => {
+  const loadDetailAnggota = async (item: Anggota, initialTab: 'profil' | 'formulir' = 'profil') => {
     setSelectedAnggota(item);
+    setDetailTab(initialTab);
     setDetailModal(true);
     setAktivasiToken(null);
     setIsActivated(!!item.user);
@@ -233,6 +241,7 @@ const DaftarAnggotaPage = () => {
 
   return (
     <div>
+      <div className="screen-only">
       <div className="page-header flex justify-between items-center">
         <div>
           <h1 className="page-title">Daftar Anggota</h1>
@@ -487,7 +496,7 @@ const DaftarAnggotaPage = () => {
       {/* MODAL DETAIL ANGGOTA & AKTIVASI */}
       {detailModal && selectedAnggota && (
         <div className="modal-backdrop" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <div className="card" style={{ width: '100%', maxWidth: 650, padding: 0, overflow: 'hidden', maxHeight: '90vh', overflowY: 'auto' }}>
+          <div className="card" style={{ width: '100%', maxWidth: detailTab === 'formulir' ? 780 : 650, padding: 0, overflow: 'hidden', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
             <div className="flex justify-between items-center" style={{ padding: '16px 24px', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)' }}>
               <div>
                 <h3 className="card-title" style={{ margin: 0, fontSize: '1.125rem' }}>Detail Anggota</h3>
@@ -497,11 +506,36 @@ const DaftarAnggotaPage = () => {
               </div>
               <button onClick={() => setDetailModal(false)} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer' }}><HiX /></button>
             </div>
+
+            <div className="flex gap-8" style={{ padding: '10px 24px', borderBottom: '1px solid var(--border-color)', background: 'var(--bg-primary)' }}>
+              <button
+                type="button"
+                onClick={() => setDetailTab('profil')}
+                className={`btn btn-sm ${detailTab === 'profil' ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <HiOutlineUser size={15} /> Detail Profil
+              </button>
+              <button
+                type="button"
+                onClick={() => setDetailTab('formulir')}
+                className={`btn btn-sm ${detailTab === 'formulir' ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <HiOutlineDocumentText size={15} /> Formulir Pendaftaran
+              </button>
+            </div>
             
-            <div style={{ padding: '24px' }}>
-
-
-              {/* GRID INFORMASI LENGKAP */}
+            <div style={{ padding: '24px', overflowY: 'auto', flex: 1 }}>
+              {detailTab === 'formulir' ? (
+                <FormulirPrintable
+                  form={selectedAnggota}
+                  isApproved={true}
+                  approvedAt={selectedAnggota.tanggal_daftar || selectedAnggota.tanggal_bergabung}
+                  mode="screen-preview"
+                />
+              ) : (
+              /* GRID INFORMASI LENGKAP */
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div style={{ background: 'var(--bg-secondary)', padding: '10px 14px', borderRadius: '8px' }}>
                   <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: 2 }}>Nama Lengkap</p>
@@ -552,19 +586,30 @@ const DaftarAnggotaPage = () => {
                   <p style={{ fontWeight: 500, color: 'var(--text-primary)', margin: 0, fontSize: '0.9rem' }}>{selectedAnggota.alamat || '-'}</p>
                 </div>
               </div>
+              )}
 
-              <div className="flex justify-between items-center" style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border-color)' }}>
-                <button 
-                  type="button" 
-                  className="btn btn-primary"
-                  onClick={() => {
-                    const targetId = selectedAnggota.anggota_id || selectedAnggota.id;
-                    navigate(`/anggota/${targetId}/buku`);
-                  }}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                >
-                  <HiOutlineBookOpen size={16} /> Buka Buku Anggota Digital
-                </button>
+              <div className="flex justify-between items-center flex-wrap gap-8" style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border-color)' }}>
+                <div className="flex gap-8 flex-wrap">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => window.print()}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                  >
+                    <HiOutlinePrinter size={16} /> Cetak Formulir
+                  </button>
+                  <button 
+                    type="button" 
+                    className="btn btn-primary"
+                    onClick={() => {
+                      const targetId = selectedAnggota.anggota_id || selectedAnggota.id;
+                      navigate(`/anggota/${targetId}/buku`);
+                    }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                  >
+                    <HiOutlineBookOpen size={16} /> Buka Buku Anggota Digital
+                  </button>
+                </div>
                 <button type="button" className="btn btn-secondary" onClick={() => setDetailModal(false)}>Tutup</button>
               </div>
             </div>
@@ -619,6 +664,17 @@ const DaftarAnggotaPage = () => {
             </form>
           </div>
         </div>
+      )}
+      </div>
+
+      {/* PRINTABLE FORMULIR PENDAFTARAN ANGGOTA */}
+      {selectedAnggota && (
+        <FormulirPrintable
+          form={selectedAnggota}
+          isApproved={true}
+          approvedAt={selectedAnggota.tanggal_daftar || selectedAnggota.tanggal_bergabung}
+          mode="print-only"
+        />
       )}
     </div>
   );

@@ -7,6 +7,7 @@ const upload = require('../middleware/upload');
 // Anggota routes
 router.post('/ajukan', authenticate, authorize('anggota'), pinjamanController.ajukanPinjaman);
 router.get('/saya', authenticate, authorize('anggota'), pinjamanController.getPinjaman);
+router.put('/:id/batal', authenticate, authorize('anggota'), pinjamanController.batalkanPinjaman);
 
 // Bendahara routes
 router.get('/daftar', authenticate, authorize('bendahara'), pinjamanController.getDaftarPinjaman);

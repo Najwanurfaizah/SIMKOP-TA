@@ -94,41 +94,6 @@ const processPaymentStatus = async (notification) => {
           }
         }
       }
-
-      if (transaksi.tipe === 'angsuran') {
-        const angsuran = await Angsuran.findByPk(transaksi.angsuran_id, {
-          include: [{ model: Pinjaman, as: 'pinjaman' }],
-          transaction: dbTx
-        });
-        if (angsuran && angsuran.status !== 'lunas') {
-          const totalDibayarSekarang = parseFloat(angsuran.jumlah_dibayar || 0) + parseFloat(transaksi.jumlah);
-          const totalTagihan = parseFloat(angsuran.total_angsuran);
-
-          let newStatus = 'sebagian';
-          if (totalDibayarSekarang >= totalTagihan) {
-            newStatus = 'lunas';
-          }
-
-          await angsuran.update({
-            jumlah_dibayar: totalDibayarSekarang,
-            status: newStatus,
-            tanggal_bayar: newStatus === 'lunas' ? new Date() : angsuran.tanggal_bayar
-          }, { transaction: dbTx });
-
-          // Check if all installments are paid
-          const unpaidCount = await Angsuran.count({
-            where: { pinjaman_id: angsuran.pinjaman_id, status: { [require('sequelize').Op.ne]: 'lunas' } },
-            transaction: dbTx
-          });
-
-          if (unpaidCount === 0) {
-            await Pinjaman.update(
-              { status: 'selesai' },
-              { where: { pinjaman_id: angsuran.pinjaman_id }, transaction: dbTx }
-            );
-          }
-        }
-      }
     }
 
     await dbTx.commit();
@@ -156,25 +121,6 @@ const processPaymentStatus = async (notification) => {
           user.email,
           `Pembayaran ${jenis} Berhasil`,
           `<p>Pembayaran ${jenis} sebesar <strong>Rp ${parseFloat(transaksi.jumlah).toLocaleString('id-ID')}</strong> telah berhasil diterima.</p><p>Status pendaftaran Anda saat ini menunggu verifikasi oleh Bendahara Koperasi.</p>`
-        ).catch(e => console.log('Email failed (ignored):', e.message));
-      }
-    }
-
-    if (transaksi.tipe === 'angsuran') {
-      const user = await User.findByPk(transaksi.user_id);
-      await Notifikasi.create({
-        user_id: transaksi.user_id,
-        judul: 'Pembayaran Angsuran Diterima',
-        pesan: `Pembayaran angsuran sebesar Rp ${parseFloat(transaksi.jumlah).toLocaleString('id-ID')} berhasil diproses.`,
-        tipe: 'pembayaran',
-        link: '/angsuran'
-      }).catch(e => console.log('Notification create failed (ignored):', e.message));
-
-      if (user?.email) {
-        await sendNotificationEmail(
-          user.email,
-          'Pembayaran Angsuran Berhasil',
-          `<p>Pembayaran angsuran sebesar <strong>Rp ${parseFloat(transaksi.jumlah).toLocaleString('id-ID')}</strong> telah berhasil diterima.</p>`
         ).catch(e => console.log('Email failed (ignored):', e.message));
       }
     }
