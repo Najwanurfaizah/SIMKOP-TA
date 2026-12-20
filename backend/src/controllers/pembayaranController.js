@@ -1,201 +1,128 @@
-const { Transaksi, Simpanan, Angsuran, Pinjaman, Pendaftaran, Anggota, User, Notifikasi, sequelize } = require('../models');
-const { verifyNotification } = require('../services/midtransService');
-const { sendNotificationEmail } = require('../services/emailService');
+const BaseController = require('./BaseController');
+const { Transaksi } = require('../models');
+const defaultMidtransAdapter = require('../adapters/midtransAdapter');
+const defaultPembayaranHelper = require('../helpers/pembayaranHelper');
 
-const processPaymentStatus = async (notification) => {
-  const { 
-    order_id: orderId, 
-    transaction_id: transactionId, 
-    transaction_status: transactionStatus, 
-    payment_type: paymentType, 
-    fraud_status: fraudStatus, 
-    status_code: statusCode, 
-    gross_amount: grossAmount,
-    ...raw_response 
-  } = notification;
+class PembayaranController extends BaseController {
+  #midtransAdapter;
+  #pembayaranHelper;
 
-  // Map Midtrans status to our status
-  let status = 'pending';
-  if (transactionStatus === 'capture' || transactionStatus === 'settlement') {
-    status = 'settlement';
-  } else if (transactionStatus === 'deny') {
-    status = 'deny';
-  } else if (transactionStatus === 'cancel') {
-    status = 'cancel';
-  } else if (transactionStatus === 'expire') {
-    status = 'expire';
-  } else if (transactionStatus === 'refund' || transactionStatus === 'failure') {
-    status = 'failure';
+  constructor({
+    midtransAdapter = defaultMidtransAdapter,
+    pembayaranHelper = defaultPembayaranHelper
+  } = {}) {
+    super();
+    this.#midtransAdapter = midtransAdapter;
+    this.#pembayaranHelper = pembayaranHelper;
+
+    this.handleNotification = this.handleNotification.bind(this);
+    this.getStatus = this.getStatus.bind(this);
+    this.syncStatus = this.syncStatus.bind(this);
+    this.processPaymentStatus = this.processPaymentStatus.bind(this);
   }
 
-  // Find existing transaction
-  const transaksi = await Transaksi.findOne({ where: { midtrans_order_id: orderId } });
-
-  if (!transaksi) {
-    console.log('Transaction not found for order:', orderId);
-    return;
+  async processPaymentStatus(notification) {
+    return this.#pembayaranHelper.processPaymentStatus(notification);
   }
 
-  // Nominal check: verify gross_amount against expected transaction amount
-  if (grossAmount !== undefined && grossAmount !== null) {
-    const expectedAmount = Math.round(parseFloat(transaksi.jumlah));
-    const receivedAmount = Math.round(parseFloat(grossAmount));
-    if (expectedAmount !== receivedAmount) {
-      console.warn(`[Payment] Gross amount mismatch for order ${orderId}: expected ${expectedAmount}, got ${receivedAmount}`);
-      return;
-    }
-  }
-
-  // Idempotency check: if transaction is already settled/expire/cancel/deny/failure, don't re-process
-  if (['settlement', 'deny', 'cancel', 'expire', 'failure'].includes(transaksi.status)) {
-    console.log(`Transaction ${orderId} is already ${transaksi.status}, ignoring duplicate callback.`);
-    return;
-  }
-
-  const dbTx = await sequelize.transaction();
-  try {
-    // Update existing transaction
-    await transaksi.update({
-      midtrans_transaction_id: transactionId,
-      payment_type: paymentType,
-      transaction_status: transactionStatus,
-      fraud_status: fraudStatus,
-      status_code: statusCode,
-      status,
-      paid_at: status === 'settlement' ? new Date() : null,
-      raw_response: JSON.stringify(notification)
-    }, { transaction: dbTx });
-
-    // If payment successful, update related records
-    if (status === 'settlement') {
-      if (transaksi.tipe === 'simpanan_pokok' || transaksi.tipe === 'simpanan_wajib') {
-        const simpanan = await Simpanan.findByPk(transaksi.simpanan_id, { transaction: dbTx });
-        if (simpanan && simpanan.status !== 'lunas') {
-          const paymentChannel = transaksi.payment_type ? ` (${String(transaksi.payment_type).replace(/_/g, ' ').toUpperCase()})` : '';
-          await simpanan.update({
-            status: 'lunas',
-            tanggal_pembayaran: new Date(),
-            keterangan: simpanan.keterangan || `Pembayaran Midtrans${paymentChannel}`
-          }, { transaction: dbTx });
-
-          // If simpanan pokok, update pendaftaran status to 'menunggu_verifikasi'
-          // Strictly DO NOT approve registration or activate user!
-          if (transaksi.tipe === 'simpanan_pokok') {
-            const anggota = await Anggota.findByPk(simpanan.anggota_id, { transaction: dbTx });
-            if (anggota) {
-              const pendaftaran = await Pendaftaran.findOne({ 
-                where: { anggota_id: anggota.anggota_id },
-                transaction: dbTx 
-              });
-              if (pendaftaran && pendaftaran.status_pendaftaran === 'menunggu_pembayaran') {
-                await pendaftaran.update({ status_pendaftaran: 'menunggu_verifikasi' }, { transaction: dbTx });
-              }
-            }
-          }
-        }
-      }
-    }
-
-    await dbTx.commit();
-  } catch (error) {
-    if (!dbTx.finished) await dbTx.rollback();
-    throw error;
-  }
-
-  // Side-effects outside of DB transaction
-  if (status === 'settlement') {
-    if (transaksi.tipe === 'simpanan_pokok' || transaksi.tipe === 'simpanan_wajib') {
-      const user = await User.findByPk(transaksi.user_id);
-      const jenis = transaksi.tipe === 'simpanan_pokok' ? 'Simpanan Pokok' : 'Simpanan Wajib';
-
-      await Notifikasi.create({
-        user_id: transaksi.user_id,
-        judul: `Pembayaran ${jenis} Berhasil`,
-        pesan: `Pembayaran ${jenis} sebesar Rp ${parseFloat(transaksi.jumlah).toLocaleString('id-ID')} berhasil. Status pendaftaran kini menunggu verifikasi Bendahara.`,
-        tipe: 'pembayaran',
-        link: '/pendaftaran/status'
-      }).catch(e => console.log('Notification create failed (ignored):', e.message));
-
-      if (user?.email) {
-        await sendNotificationEmail(
-          user.email,
-          `Pembayaran ${jenis} Berhasil`,
-          `<p>Pembayaran ${jenis} sebesar <strong>Rp ${parseFloat(transaksi.jumlah).toLocaleString('id-ID')}</strong> telah berhasil diterima.</p><p>Status pendaftaran Anda saat ini menunggu verifikasi oleh Bendahara Koperasi.</p>`
-        ).catch(e => console.log('Email failed (ignored):', e.message));
-      }
-    }
-  }
-};
-
-// Handle Midtrans webhook notification
-exports.handleNotification = async (req, res) => {
-  try {
-    const notification = await verifyNotification(req.body);
-    await processPaymentStatus({
-      order_id: notification.orderId || notification.order_id,
-      transaction_id: notification.transactionId || notification.transaction_id,
-      transaction_status: notification.transactionStatus || notification.transaction_status,
-      payment_type: notification.paymentType || notification.payment_type,
-      fraud_status: notification.fraudStatus || notification.fraud_status,
-      status_code: notification.statusCode || notification.status_code,
-      gross_amount: notification.grossAmount || notification.gross_amount
-    });
-
-    res.status(200).json({ message: 'OK' });
-  } catch (error) {
-    console.error('Webhook notification error:', error);
-    res.status(200).json({ message: 'OK' }); // Always return 200 to Midtrans
-  }
-};
-
-// Get payment status
-exports.getStatus = async (req, res) => {
-  try {
-    const transaksi = await Transaksi.findOne({
-      where: { midtrans_order_id: req.params.orderId }
-    });
-
-    if (!transaksi) {
-      return res.status(404).json({ message: 'Transaksi tidak ditemukan.' });
-    }
-
-    res.json({ transaksi });
-  } catch (error) {
-    console.error('Get payment status error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server.' });
-  }
-};
-
-// Manually sync transaction status from Midtrans
-exports.syncStatus = async (req, res) => {
-  try {
-    const { order_id } = req.body;
-    if (!order_id) return res.status(400).json({ message: 'Order ID dibutuhkan.' });
-
-    const { coreApi } = require('../config/midtrans');
-
+  // Handle Midtrans webhook notification
+  async handleNotification(req, res) {
     try {
-      const midtransStatus = await coreApi.transaction.status(order_id);
-
-      await processPaymentStatus({
-        order_id: midtransStatus.order_id,
-        transaction_id: midtransStatus.transaction_id,
-        transaction_status: midtransStatus.transaction_status,
-        payment_type: midtransStatus.payment_type,
-        fraud_status: midtransStatus.fraud_status,
-        status_code: midtransStatus.status_code,
-        gross_amount: midtransStatus.gross_amount
+      const notification = await this.#midtransAdapter.verifyNotification(req.body);
+      await this.processPaymentStatus({
+        order_id: notification.orderId || notification.order_id,
+        transaction_id: notification.transactionId || notification.transaction_id,
+        transaction_status: notification.transactionStatus || notification.transaction_status,
+        payment_type: notification.paymentType || notification.payment_type,
+        fraud_status: notification.fraudStatus || notification.fraud_status,
+        status_code: notification.statusCode || notification.status_code,
+        gross_amount: notification.grossAmount || notification.gross_amount
       });
 
-      res.status(200).json({ message: 'Sync successful' });
-    } catch (midtransErr) {
-      console.error('Midtrans sync error:', midtransErr);
-      res.status(500).json({ message: 'Gagal mengecek status ke Midtrans' });
+      return this._sendSuccess(res, { message: 'OK' });
+    } catch (error) {
+      console.error('Webhook notification error:', error);
+      return this._sendSuccess(res, { message: 'OK' }); // Always return 200 to Midtrans
     }
-  } catch (error) {
-    console.error('Sync error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server saat sinkronisasi.' });
   }
-};
 
-exports.processPaymentStatus = processPaymentStatus;
+  // Get payment status (with ownership & role check to prevent IDOR)
+  async getStatus(req, res) {
+    try {
+      const transaksi = await Transaksi.findOne({
+        where: { midtrans_order_id: req.params.orderId }
+      });
+
+      if (!transaksi) {
+        return this._sendSuccess(res, { message: 'Transaksi tidak ditemukan.' }, 404);
+      }
+
+      const currentUserId = this._getCurrentUserId(req);
+      const isPengurus = this._isPengurus(req);
+      if (!isPengurus && transaksi.user_id !== currentUserId) {
+        return this._sendSuccess(res, { message: 'Akses ditolak. Anda tidak berhak melihat transaksi ini.' }, 403);
+      }
+
+      let plain;
+      if (typeof transaksi.toPublicJSON === 'function') {
+        plain = transaksi.toPublicJSON(isPengurus);
+      } else {
+        plain = transaksi.toJSON();
+        if (!isPengurus) delete plain.raw_response;
+      }
+
+      return this._sendSuccess(res, { transaksi: plain });
+    } catch (error) {
+      console.error('Get payment status error:', error);
+      return this._sendError(res, error);
+    }
+  }
+
+  // Manually sync transaction status from Midtrans (with ownership & role check)
+  async syncStatus(req, res) {
+    try {
+      const { order_id } = req.body;
+      if (!order_id) {
+        return this._sendSuccess(res, { message: 'Order ID dibutuhkan.' }, 400);
+      }
+
+      const transaksi = await Transaksi.findOne({ where: { midtrans_order_id: order_id } });
+      if (!transaksi) {
+        return this._sendSuccess(res, { message: 'Transaksi tidak ditemukan.' }, 404);
+      }
+
+      const currentUserId = this._getCurrentUserId(req);
+      const isPengurus = this._isPengurus(req);
+      if (!isPengurus && transaksi.user_id !== currentUserId) {
+        return this._sendSuccess(res, { message: 'Akses ditolak. Anda tidak berhak menyinkronkan transaksi ini.' }, 403);
+      }
+
+      try {
+        const midtransStatus = await this.#midtransAdapter.getTransactionStatus(order_id);
+
+        await this.processPaymentStatus({
+          order_id: midtransStatus.order_id,
+          transaction_id: midtransStatus.transaction_id,
+          transaction_status: midtransStatus.transaction_status,
+          payment_type: midtransStatus.payment_type,
+          fraud_status: midtransStatus.fraud_status,
+          status_code: midtransStatus.status_code,
+          gross_amount: midtransStatus.gross_amount
+        });
+
+        return this._sendSuccess(res, { message: 'Sync successful' });
+      } catch (midtransErr) {
+        console.error('Midtrans sync error:', midtransErr);
+        return this._sendSuccess(res, { message: 'Gagal mengecek status ke Midtrans' }, 500);
+      }
+    } catch (error) {
+      console.error('Sync error:', error);
+      return this._sendError(res, error, 'Terjadi kesalahan server saat sinkronisasi.');
+    }
+  }
+}
+
+const pembayaranController = new PembayaranController();
+pembayaranController.PembayaranController = PembayaranController;
+
+module.exports = pembayaranController;

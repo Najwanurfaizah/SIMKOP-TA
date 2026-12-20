@@ -3,6 +3,21 @@ import axios, { type AxiosRequestConfig, type InternalAxiosRequestConfig, type A
 const API_URL = 'http://localhost:5000/api';
 export const UPLOAD_BASE_URL = `${API_URL.replace('/api', '')}/uploads`;
 
+export const getAuthUploadUrl = (pathOrUrl: string | null | undefined): string => {
+  if (!pathOrUrl) return '';
+  const trimmed = String(pathOrUrl).trim();
+  if (!trimmed) return '';
+  const baseUrl = trimmed.startsWith('http')
+    ? trimmed
+    : trimmed.startsWith('/uploads/')
+      ? `${API_URL.replace('/api', '')}${trimmed}`
+      : `${UPLOAD_BASE_URL}/${trimmed.replace(/^\/+/, '')}`;
+  const token = localStorage.getItem('token');
+  if (!token) return baseUrl;
+  const separator = baseUrl.includes('?') ? '&' : '?';
+  return `${baseUrl}${separator}token=${encodeURIComponent(token)}`;
+};
+
 const api = axios.create({
   baseURL: API_URL,
   headers: { 'Content-Type': 'application/json' }

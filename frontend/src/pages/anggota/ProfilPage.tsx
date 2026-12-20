@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { anggotaService, pendaftaranService, UPLOAD_BASE_URL } from '../../services';
+import { anggotaService, pendaftaranService, getAuthUploadUrl } from '../../services';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../contexts/AuthContext';
 import { 
@@ -250,7 +250,7 @@ const ProfilPage = () => {
                   />
                 ) : anggota?.foto ? (
                   <img 
-                    src={`${UPLOAD_BASE_URL}/${anggota.foto}`} 
+                    src={getAuthUploadUrl(anggota.foto)} 
                     alt="Foto Profil" 
                     style={{ width: 80, height: 80, borderRadius: '50%', objectFit: 'cover', border: '3px solid var(--primary-600)' }} 
                   />

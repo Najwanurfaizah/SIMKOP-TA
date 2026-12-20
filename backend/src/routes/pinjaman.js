@@ -14,6 +14,8 @@ router.get('/daftar', authenticate, authorize('bendahara'), pinjamanController.g
 router.put('/:id/review', authenticate, authorize('bendahara'), pinjamanController.reviewPinjaman);
 router.put('/:id/kirim-ketua', authenticate, authorize('bendahara'), pinjamanController.reviewPinjaman);
 router.put('/:id/cairkan', authenticate, authorize('bendahara'), upload.single('bukti_pencairan'), pinjamanController.cairkanPinjaman);
+router.get('/:id/preview-pencairan', authenticate, authorize('bendahara'), pinjamanController.getPreviewPencairan);
+router.post('/:id/pelunasan-dipercepat', authenticate, authorize('bendahara'), pinjamanController.pelunasanDipercepat);
 
 // Ketua routes
 router.get('/menunggu', authenticate, authorize('ketua'), pinjamanController.getPinjamanMenunggu);

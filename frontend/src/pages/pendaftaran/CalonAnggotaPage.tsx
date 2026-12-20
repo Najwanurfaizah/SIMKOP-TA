@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { pendaftaranService, UPLOAD_BASE_URL } from '../../services';
+import { pendaftaranService, getAuthUploadUrl } from '../../services';
 import toast from 'react-hot-toast';
 import { 
   HiOutlineSearch, 
@@ -204,12 +204,13 @@ const CalonAnggotaPage = () => {
 
   const getDocUrl = (filename?: string) => {
     if (!filename) return '';
-    return `${UPLOAD_BASE_URL}/dokumen/${filename}`;
+    return getAuthUploadUrl(`dokumen/${filename}`);
   };
 
   if (loading) return <div className="loading-page"><div className="spinner"></div></div>;
 
   const simpananPokok = selectedCalon?.anggota?.simpanan?.find(s => s.jenis === 'pokok') || selectedCalon?.anggota?.simpanan?.[0];
+  const simpananWajibAwal = selectedCalon?.anggota?.simpanan?.find(s => s.jenis === 'wajib');
   const transaksiPokok = simpananPokok?.transaksi?.[0];
 
   return (
@@ -394,19 +395,33 @@ const CalonAnggotaPage = () => {
                   </div>
                 </div>
 
-                {/* Simpanan Pokok & Detail Transaksi Midtrans */}
+                {/* Pembayaran Awal Pendaftaran (Simpanan Pokok Rp100.000 + Simpanan Wajib Bln 1 Rp50.000) */}
                 <div style={{ background: 'var(--bg-secondary)', padding: '12px 16px', borderRadius: '8px' }}>
-                  <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>Simpanan Pokok (Rp100.000)</p>
-                  <div>
-                    {simpananPokok?.status === 'lunas' ? (
-                      <span style={{ color: 'var(--success)', fontWeight: 600 }}>✅ Lunas</span>
-                    ) : (
-                      <span style={{ color: 'var(--danger)', fontWeight: 600 }}>⏳ Belum Lunas</span>
-                    )}
+                  <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: 4 }}>Pembayaran Awal (Pokok Rp100.000 + Wajib Rp50.000)</p>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <div>
+                      Simpanan Pokok:{' '}
+                      {simpananPokok?.status === 'lunas' ? (
+                        <span style={{ color: 'var(--success)', fontWeight: 600 }}>✅ Lunas</span>
+                      ) : (
+                        <span style={{ color: 'var(--danger)', fontWeight: 600 }}>⏳ Belum Lunas</span>
+                      )}
+                    </div>
+                    <div>
+                      Simpanan Wajib Bln 1:{' '}
+                      {simpananWajibAwal?.status === 'lunas' ? (
+                        <span style={{ color: 'var(--success)', fontWeight: 600 }}>✅ Lunas</span>
+                      ) : simpananWajibAwal ? (
+                        <span style={{ color: 'var(--danger)', fontWeight: 600 }}>⏳ Belum Lunas</span>
+                      ) : (
+                        <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>—</span>
+                      )}
+                    </div>
                   </div>
                   {transaksiPokok && (
                     <div style={{ marginTop: 6, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                       <div>Order ID: <span style={{ fontFamily: 'monospace' }}>{transaksiPokok.midtrans_order_id || '-'}</span></div>
+                      <div>Total Bayar: <strong>Rp {Number(transaksiPokok.jumlah || 0).toLocaleString('id-ID')}</strong></div>
                       <div>Metode: {transaksiPokok.payment_type ? transaksiPokok.payment_type.toUpperCase() : '-'}</div>
                       {transaksiPokok.paid_at && (
                         <div>Dibayar pada: {new Date(transaksiPokok.paid_at).toLocaleString('id-ID')}</div>

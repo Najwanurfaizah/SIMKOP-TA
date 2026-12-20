@@ -2,8 +2,32 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 
 const app = express();
+
+// Security HTTP headers (cross-origin resource policy agar preview gambar/dokumen terautentikasi tetap berjalan)
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
+
+// Rate limiting untuk mencegah brute-force pada endpoint sensitif
+const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 menit
+  max: 25,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Terlalu banyak percobaan. Silakan coba lagi dalam 15 menit.' }
+});
+
+const generalApiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 500,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Terlalu banyak permintaan dari IP ini. Silakan coba lagi nanti.' }
+});
 
 // Middleware
 app.use(cors({
@@ -19,9 +43,16 @@ app.use(cors({
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Static files for uploads
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+app.use('/api/auth/login', authRateLimiter);
+app.use('/api/auth/register', authRateLimiter);
+app.use('/api/auth/forgot-password', authRateLimiter);
+app.use('/api/auth/reset-password', authRateLimiter);
+app.use('/api/auth/aktivasi', authRateLimiter);
+app.use('/api/pendaftaran/request-tracking', authRateLimiter);
+app.use('/api', generalApiLimiter);
+
+// Protected file access for uploads (requires authentication & ownership/role check)
+app.use('/uploads', require('./routes/uploads'));
 
 // API Routes
 app.use('/api/auth', require('./routes/auth'));
@@ -55,7 +86,11 @@ app.use((err, req, res, next) => {
     return res.status(400).json({ message: err.message });
   }
 
-  res.status(500).json({ message: 'Terjadi kesalahan server.', error: err.message });
+  const isProd = process.env.NODE_ENV === 'production';
+  res.status(500).json({
+    message: 'Terjadi kesalahan server.',
+    ...(isProd ? {} : { error: err.message })
+  });
 });
 
 module.exports = app;

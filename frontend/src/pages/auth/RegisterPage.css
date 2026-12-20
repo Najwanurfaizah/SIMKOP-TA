@@ -208,6 +208,8 @@
   padding: 5px 0;
   vertical-align: middle;
   font-size: 13.5px;
+  height: auto;
+  border-bottom: none;
 }
 
 .reg-info-table td.align-top {
@@ -484,20 +486,23 @@
   .reg-info-table td {
     display: block;
     width: 100%;
+    height: auto !important;
   }
 
   .reg-info-table tr {
-    margin-bottom: 10px;
+    margin-bottom: 14px;
   }
 
   .reg-info-table td {
     padding: 2px 0;
+    border-bottom: none;
   }
 
   .reg-label-col {
     font-weight: 600;
     font-family: 'Source Sans 3', sans-serif;
     font-size: 13px;
+    padding-bottom: 4px !important;
   }
 
   .reg-colon-col {

@@ -13,11 +13,38 @@ const authenticate = async (req, res, next) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
     const user = await User.findByPk(decoded.user_id, {
-      include: [{ association: 'userRole' }]
+      include: [
+        { association: 'userRole' },
+        { association: 'anggota', attributes: ['anggota_id', 'status_keanggotaan'] }
+      ]
     });
 
     if (!user) {
       return res.status(401).json({ message: 'Akses ditolak. Akun tidak valid.' });
+    }
+
+    // Enforce is_active: blokir akun nonaktif agar JWT lama tidak bisa dipakai
+    if (!user.is_active) {
+      const roleName = user.userRole?.nama_role?.toLowerCase();
+      const statusAnggota = user.anggota?.status_keanggotaan;
+      const isCalonOnboarding =
+        roleName === 'anggota' &&
+        ['menunggu_pembayaran', 'menunggu_verifikasi'].includes(statusAnggota);
+
+      const allowedOnboardingPaths = [
+        '/api/auth/me',
+        '/api/auth/resend-verification',
+        '/api/pendaftaran',
+        '/api/pembayaran'
+      ];
+      const reqPath = req.originalUrl || '';
+      const isAllowedPath = allowedOnboardingPaths.some((p) => reqPath.startsWith(p));
+
+      if (!isCalonOnboarding || !isAllowedPath) {
+        return res.status(403).json({
+          message: 'Akses ditolak. Akun Anda tidak aktif atau telah dinonaktifkan.'
+        });
+      }
     }
 
     req.user = user;

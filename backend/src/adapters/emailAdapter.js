@@ -1,14 +1,25 @@
-const transporter = require('../config/email');
+const defaultTransporter = require('../config/email');
 require('dotenv').config();
 
-const sendVerificationEmail = async (email, token) => {
-  const verifyUrl = `${process.env.APP_URL}/verify-email/${token}`;
-  
-  const mailOptions = {
-    from: process.env.MAIL_FROM || `"SIMKOP" <${process.env.SMTP_USER}>`,
-    to: email,
-    subject: 'Verifikasi Email - SIMKOP',
-    html: `
+class EmailAdapter {
+  #transporter;
+
+  constructor(transporter = defaultTransporter) {
+    this.#transporter = transporter;
+  }
+
+  #getFromAddress() {
+    return process.env.MAIL_FROM || `"SIMKOP" <${process.env.SMTP_USER}>`;
+  }
+
+  async sendVerificationEmail(email, token) {
+    const verifyUrl = `${process.env.APP_URL}/verify-email/${token}`;
+
+    const mailOptions = {
+      from: this.#getFromAddress(),
+      to: email,
+      subject: 'Verifikasi Email - SIMKOP',
+      html: `
       <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; background: #0f172a; border-radius: 16px; overflow: hidden;">
         <div style="background: linear-gradient(135deg, #059669, #0d9488); padding: 32px; text-align: center;">
           <h1 style="color: white; margin: 0; font-size: 28px;">SIMKOP</h1>
@@ -31,25 +42,25 @@ const sendVerificationEmail = async (email, token) => {
         </div>
       </div>
     `
-  };
+    };
 
-  try {
-    await transporter.sendMail(mailOptions);
-    return true;
-  } catch (error) {
-    console.error('Error sending verification email:', error.message);
-    return false;
+    try {
+      await this.#transporter.sendMail(mailOptions);
+      return true;
+    } catch (error) {
+      console.error('Error sending verification email:', error.message);
+      return false;
+    }
   }
-};
 
-const sendResetPasswordEmail = async (email, token) => {
-  const resetUrl = `${process.env.APP_URL}/reset-password/${token}`;
-  
-  const mailOptions = {
-    from: process.env.MAIL_FROM || `"SIMKOP" <${process.env.SMTP_USER}>`,
-    to: email,
-    subject: 'Reset Password - SIMKOP',
-    html: `
+  async sendResetPasswordEmail(email, token) {
+    const resetUrl = `${process.env.APP_URL}/reset-password/${token}`;
+
+    const mailOptions = {
+      from: this.#getFromAddress(),
+      to: email,
+      subject: 'Reset Password - SIMKOP',
+      html: `
       <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; background: #0f172a; border-radius: 16px; overflow: hidden;">
         <div style="background: linear-gradient(135deg, #059669, #0d9488); padding: 32px; text-align: center;">
           <h1 style="color: white; margin: 0; font-size: 28px;">SIMKOP</h1>
@@ -70,23 +81,23 @@ const sendResetPasswordEmail = async (email, token) => {
         </div>
       </div>
     `
-  };
+    };
 
-  try {
-    await transporter.sendMail(mailOptions);
-    return true;
-  } catch (error) {
-    console.error('Error sending reset password email:', error.message);
-    return false;
+    try {
+      await this.#transporter.sendMail(mailOptions);
+      return true;
+    } catch (error) {
+      console.error('Error sending reset password email:', error.message);
+      return false;
+    }
   }
-};
 
-const sendNotificationEmail = async (email, subject, content) => {
-  const mailOptions = {
-    from: process.env.MAIL_FROM || `"SIMKOP" <${process.env.SMTP_USER}>`,
-    to: email,
-    subject: `${subject} - SIMKOP`,
-    html: `
+  async sendNotificationEmail(email, subject, content) {
+    const mailOptions = {
+      from: this.#getFromAddress(),
+      to: email,
+      subject: `${subject} - SIMKOP`,
+      html: `
       <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; background: #0f172a; border-radius: 16px; overflow: hidden;">
         <div style="background: linear-gradient(135deg, #059669, #0d9488); padding: 32px; text-align: center;">
           <h1 style="color: white; margin: 0; font-size: 28px;">SIMKOP</h1>
@@ -100,25 +111,25 @@ const sendNotificationEmail = async (email, subject, content) => {
         </div>
       </div>
     `
-  };
+    };
 
-  try {
-    await transporter.sendMail(mailOptions);
-    return true;
-  } catch (error) {
-    console.error('Error sending notification email:', error.message);
-    return false;
+    try {
+      await this.#transporter.sendMail(mailOptions);
+      return true;
+    } catch (error) {
+      console.error('Error sending notification email:', error.message);
+      return false;
+    }
   }
-};
 
-const sendTrackingLinkEmail = async (email, token, nama) => {
-  const trackUrl = `${process.env.APP_URL}/pendaftaran/status/${token}`;
-  
-  const mailOptions = {
-    from: process.env.MAIL_FROM || `"SIMKOP" <${process.env.SMTP_USER}>`,
-    to: email,
-    subject: 'Tautan Akses Status Pendaftaran - SIMKOP',
-    html: `
+  async sendTrackingLinkEmail(email, token, nama) {
+    const trackUrl = `${process.env.APP_URL}/pendaftaran/status/${token}`;
+
+    const mailOptions = {
+      from: this.#getFromAddress(),
+      to: email,
+      subject: 'Tautan Akses Status Pendaftaran - SIMKOP',
+      html: `
       <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; background: #0f172a; border-radius: 16px; overflow: hidden;">
         <div style="background: linear-gradient(135deg, #059669, #0d9488); padding: 32px; text-align: center;">
           <h1 style="color: white; margin: 0; font-size: 28px;">SIMKOP</h1>
@@ -142,15 +153,19 @@ const sendTrackingLinkEmail = async (email, token, nama) => {
         </div>
       </div>
     `
-  };
+    };
 
-  try {
-    await transporter.sendMail(mailOptions);
-    return true;
-  } catch (error) {
-    console.error('Error sending tracking link email:', error.message);
-    return false;
+    try {
+      await this.#transporter.sendMail(mailOptions);
+      return true;
+    } catch (error) {
+      console.error('Error sending tracking link email:', error.message);
+      return false;
+    }
   }
-};
+}
 
-module.exports = { sendVerificationEmail, sendResetPasswordEmail, sendNotificationEmail, sendTrackingLinkEmail };
+const emailAdapter = new EmailAdapter();
+emailAdapter.EmailAdapter = EmailAdapter;
+
+module.exports = emailAdapter;

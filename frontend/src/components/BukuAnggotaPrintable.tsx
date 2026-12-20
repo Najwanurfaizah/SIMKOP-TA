@@ -152,12 +152,6 @@ const BukuAnggotaPrintable: React.FC<BukuAnggotaPrintableProps> = ({ data }) => 
                       <td>Simpanan Wajib Lunas</td>
                       <td style={{ textAlign: 'right', fontWeight: 'bold' }}>{formatRupiah(ringkasan.totalSimpananWajib)}</td>
                     </tr>
-                    {ringkasan.totalSimpananSukarela > 0 && (
-                      <tr>
-                        <td>Simpanan Sukarela Lunas</td>
-                        <td style={{ textAlign: 'right', fontWeight: 'bold' }}>{formatRupiah(ringkasan.totalSimpananSukarela)}</td>
-                      </tr>
-                    )}
                     <tr style={{ borderTop: '1px dashed #666' }}>
                       <td style={{ fontWeight: 'bold' }}>TOTAL SIMPANAN LUNAS</td>
                       <td style={{ textAlign: 'right', fontWeight: 'bold' }}>{formatRupiah(ringkasan.totalSimpananLunas)}</td>

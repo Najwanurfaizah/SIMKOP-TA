@@ -35,4 +35,13 @@ export const adminService = {
       no_telepon?: string;
     }
   ) => api.post(`/admin/${roleType}`, payload),
+
+  getActivityLogs: (params?: {
+    page?: number;
+    limit?: number;
+    activity_type?: string;
+    search?: string;
+    date_from?: string;
+    date_to?: string;
+  }) => api.get('/admin/activity-logs', { params }),
 };

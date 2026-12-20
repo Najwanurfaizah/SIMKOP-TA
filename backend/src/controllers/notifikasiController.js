@@ -1,49 +1,64 @@
+const BaseController = require('./BaseController');
 const { Notifikasi } = require('../models');
 
-// Get notifikasi user
-exports.getNotifikasi = async (req, res) => {
-  try {
-    const notifikasi = await Notifikasi.findAll({
-      where: { user_id: req.user.id },
-      order: [['created_at', 'DESC']],
-      limit: 50
-    });
-
-    const unreadCount = await Notifikasi.count({
-      where: { user_id: req.user.id, is_read: false }
-    });
-
-    res.json({ notifikasi, unreadCount });
-  } catch (error) {
-    console.error('Get notifikasi error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server.' });
+class NotifikasiController extends BaseController {
+  constructor() {
+    super();
+    this.getNotifikasi = this.getNotifikasi.bind(this);
+    this.markAsRead = this.markAsRead.bind(this);
+    this.markAllAsRead = this.markAllAsRead.bind(this);
   }
-};
 
-// Mark as read
-exports.markAsRead = async (req, res) => {
-  try {
-    await Notifikasi.update(
-      { is_read: true },
-      { where: { notifikasi_id: req.params.id, user_id: req.user.id } }
-    );
-    res.json({ message: 'Notifikasi ditandai sudah dibaca.' });
-  } catch (error) {
-    console.error('Mark as read error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server.' });
-  }
-};
+  async getNotifikasi(req, res) {
+    try {
+      const userId = this._getCurrentUserId(req);
+      const notifikasi = await Notifikasi.findAll({
+        where: { user_id: userId },
+        order: [['created_at', 'DESC']],
+        limit: 50
+      });
 
-// Mark all as read
-exports.markAllAsRead = async (req, res) => {
-  try {
-    await Notifikasi.update(
-      { is_read: true },
-      { where: { user_id: req.user.id, is_read: false } }
-    );
-    res.json({ message: 'Semua notifikasi ditandai sudah dibaca.' });
-  } catch (error) {
-    console.error('Mark all as read error:', error);
-    res.status(500).json({ message: 'Terjadi kesalahan server.' });
+      const unreadCount = await Notifikasi.count({
+        where: { user_id: userId, is_read: false }
+      });
+
+      return this._sendSuccess(res, { notifikasi, unreadCount });
+    } catch (error) {
+      console.error('Get notifikasi error:', error);
+      return this._sendError(res, error);
+    }
   }
-};
+
+  async markAsRead(req, res) {
+    try {
+      const userId = this._getCurrentUserId(req);
+      await Notifikasi.update(
+        { is_read: true },
+        { where: { notifikasi_id: req.params.id, user_id: userId } }
+      );
+      return this._sendSuccess(res, { message: 'Notifikasi ditandai sudah dibaca.' });
+    } catch (error) {
+      console.error('Mark as read error:', error);
+      return this._sendError(res, error);
+    }
+  }
+
+  async markAllAsRead(req, res) {
+    try {
+      const userId = this._getCurrentUserId(req);
+      await Notifikasi.update(
+        { is_read: true },
+        { where: { user_id: userId, is_read: false } }
+      );
+      return this._sendSuccess(res, { message: 'Semua notifikasi ditandai sudah dibaca.' });
+    } catch (error) {
+      console.error('Mark all as read error:', error);
+      return this._sendError(res, error);
+    }
+  }
+}
+
+const notifikasiController = new NotifikasiController();
+notifikasiController.NotifikasiController = NotifikasiController;
+
+module.exports = notifikasiController;

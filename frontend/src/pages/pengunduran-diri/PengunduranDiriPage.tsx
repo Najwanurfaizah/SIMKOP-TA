@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { anggotaService, pengunduranDiriService, UPLOAD_BASE_URL } from '../../services';
+import { anggotaService, pengunduranDiriService, getAuthUploadUrl } from '../../services';
 import toast from 'react-hot-toast';
 import ApprovalStamp from '../../components/ApprovalStamp';
 import ConfirmDialog from '../../components/ConfirmDialog';
@@ -389,7 +389,7 @@ const PengunduranDiriPage: React.FC = () => {
                     Terima kasih atas dedikasi dan kebersamaan Anda selama menjadi anggota KPRI Fakultas Teknik Universitas Andalas.
                   </p>
                   <a
-                    href={`${UPLOAD_BASE_URL}/lainnya/${activePengajuan.bukti_transfer}`}
+                    href={getAuthUploadUrl(`lainnya/${activePengajuan.bukti_transfer}`)}
                     target="_blank"
                     rel="noreferrer"
                     className="btn btn-outline btn-sm"

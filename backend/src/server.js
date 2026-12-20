@@ -1,6 +1,6 @@
 const app = require('./app');
 const { sequelize } = require('./models');
-const { startCronJobs } = require('./services/cronService');
+const { startCronJobs } = require('./helpers/cronHelper');
 
 const PORT = process.env.PORT || 5000;
 

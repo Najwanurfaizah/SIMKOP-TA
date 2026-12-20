@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { angsuranService, pinjamanService } from '../../services';
+import { angsuranService, pinjamanService, getAuthUploadUrl } from '../../services';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../contexts/AuthContext';
 import { 
@@ -26,7 +26,8 @@ import type {
   DetailApprover, 
   DetailAnggotaPinjaman,
   DetailTransaksi,
-  DetailTransaksiUser
+  DetailTransaksiUser,
+  PreviewPencairanPerpanjangan
 } from '../../types';
 
 export type { 
@@ -44,6 +45,8 @@ const DetailPinjamanPage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [pinjaman, setPinjaman] = useState<DetailPinjaman | null>(null);
+  const [previewPencairan, setPreviewPencairan] = useState<PreviewPencairanPerpanjangan | null>(null);
+  const [refreshingPreview, setRefreshingPreview] = useState(false);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'ringkasan' | 'formulir'>('ringkasan');
@@ -64,6 +67,34 @@ const DetailPinjamanPage = () => {
   const [payDate, setPayDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [payKeterangan, setPayKeterangan] = useState('');
   const [submittingPay, setSubmittingPay] = useState(false);
+
+  // Early Payoff (Pelunasan Dipercepat) Modal State for Bendahara
+  const [showEarlyPayoffModal, setShowEarlyPayoffModal] = useState(false);
+  const [earlyPayoffType, setEarlyPayoffType] = useState<'transfer_manual' | 'setoran_tunai' | 'potongan_gaji'>('transfer_manual');
+  const [earlyPayoffDate, setEarlyPayoffDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [earlyPayoffKeterangan, setEarlyPayoffKeterangan] = useState('');
+  const [submittingEarlyPayoff, setSubmittingEarlyPayoff] = useState(false);
+
+  const handleEarlyPayoffSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pinjaman) return;
+    setSubmittingEarlyPayoff(true);
+    try {
+      const res = await pinjamanService.pelunasanDipercepat(pinjaman.pinjaman_id || id || '', {
+        payment_type: earlyPayoffType,
+        tanggal_bayar: earlyPayoffDate,
+        keterangan: earlyPayoffKeterangan
+      });
+      toast.success(res.data?.message || 'Pelunasan dipercepat berhasil dicatat.');
+      setShowEarlyPayoffModal(false);
+      setEarlyPayoffKeterangan('');
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Gagal mencatat pelunasan dipercepat.');
+    } finally {
+      setSubmittingEarlyPayoff(false);
+    }
+  };
 
   const openPayModal = (ang: DetailAngsuran) => {
     const sisa = Math.max(0, Math.round((parseFloat(String(ang.total_angsuran)) - parseFloat(String(ang.jumlah_dibayar || 0))) * 100) / 100);
@@ -117,6 +148,7 @@ const DetailPinjamanPage = () => {
       const res = await pinjamanService.getById(id || '');
       const data: DetailPinjaman = res.data.pinjaman;
       setPinjaman(data);
+      setPreviewPencairan(res.data.preview_pencairan || null);
       if (data?.anggota) {
         if (data.anggota.bank) setBankTujuan(data.anggota.bank);
         if (data.anggota.no_rekening) setNoRekeningTujuan(data.anggota.no_rekening);
@@ -125,6 +157,22 @@ const DetailPinjamanPage = () => {
       toast.error('Gagal memuat data pinjaman'); 
     } finally { 
       setLoading(false); 
+    }
+  };
+
+  const handleRefreshPreview = async () => {
+    if (!id) return;
+    setRefreshingPreview(true);
+    try {
+      const res = await pinjamanService.getPreviewPencairan(id);
+      if (res.data?.preview_pencairan) {
+        setPreviewPencairan(res.data.preview_pencairan);
+        toast.success('Kalkulasi pencairan diperbarui dari kondisi angsuran terbaru.');
+      }
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Gagal memperbarui kalkulasi pencairan.');
+    } finally {
+      setRefreshingPreview(false);
     }
   };
 
@@ -236,9 +284,25 @@ const DetailPinjamanPage = () => {
       formData.append('bukti_pencairan', buktiFile);
 
       const res = await pinjamanService.cairkan(id || '', formData);
-      toast.success(res.data?.message || 'Pinjaman berhasil dicairkan!');
+      const ringkasan = res.data?.ringkasan_pencairan;
+      if (ringkasan && ringkasan.jumlah_pencairan !== undefined) {
+        const nominalAktualFmt = formatRupiah(ringkasan.jumlah_pencairan);
+        const berubahDariPreview =
+          previewPencairan &&
+          Math.round(Number(ringkasan.jumlah_pencairan)) !== Math.round(Number(previewPencairan.jumlah_ditransfer_aktual));
+        if (berubahDariPreview) {
+          toast.success(
+            `Pinjaman berhasil dicairkan dengan nominal aktual terbaru dari server: ${nominalAktualFmt} (sisa pokok lama berubah sebelum konfirmasi).`
+          );
+        } else {
+          toast.success(`Pinjaman berhasil dicairkan sebesar ${nominalAktualFmt}.`);
+        }
+      } else {
+        toast.success(res.data?.message || 'Pinjaman berhasil dicairkan!');
+      }
       setBuktiFile(null);
       setBuktiPreview(null);
+      setPreviewPencairan(null);
       fetchData();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Gagal mencairkan pinjaman');
@@ -269,11 +333,17 @@ const DetailPinjamanPage = () => {
   const angsuranList = pinjaman.angsuran || [];
   const totalTenor = pinjaman.tenor || angsuranList.length || 1;
   const lunasAngsurans = angsuranList.filter(a => a.status === 'lunas');
+  const unpaidAngsurans = angsuranList.filter(a => a.status !== 'lunas');
+  const hasPartialAngsuran = unpaidAngsurans.some(a => a.status === 'sebagian' || parseFloat(String(a.jumlah_dibayar || 0)) > 0);
   const lunasCount = lunasAngsurans.length;
   const sisaBulan = Math.max(0, totalTenor - lunasCount);
-  const totalDibayar = lunasAngsurans.reduce((sum, a) => sum + parseFloat(String(a.jumlah_dibayar || a.total_angsuran || 0)), 0);
+  const totalDibayar = angsuranList.reduce((sum, a) => sum + parseFloat(String(a.jumlah_dibayar || 0)), 0);
   const totalKewajiban = angsuranList.reduce((sum, a) => sum + parseFloat(String(a.total_angsuran || 0)), 0);
   const sisaKewajiban = Math.max(0, totalKewajiban - totalDibayar);
+  const sisaPokok = Math.round(unpaidAngsurans.reduce((sum, a) => sum + parseFloat(String(a.jumlah_pokok || 0)), 0) * 100) / 100;
+  const sisaJasaBelumBerjalan = Math.round(unpaidAngsurans.reduce((sum, a) => sum + parseFloat(String(a.jumlah_jasa || 0)), 0) * 100) / 100;
+  const pokokTerbayar = Math.round(lunasAngsurans.reduce((sum, a) => sum + parseFloat(String(a.jumlah_pokok || 0)), 0) * 100) / 100;
+  const jasaTerbayar = Math.round(lunasAngsurans.reduce((sum, a) => sum + parseFloat(String(a.jumlah_jasa || 0)), 0) * 100) / 100;
   const progressPercent = totalTenor > 0 ? Math.min(100, Math.round((lunasCount / totalTenor) * 100)) : 0;
 
   // Stages for Visual Lifecycle Stepper
@@ -450,9 +520,27 @@ const DetailPinjamanPage = () => {
                 <h4 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--text-primary)' }}>
                   Progress & Ringkasan Angsuran Pinjaman
                 </h4>
-                <span className={`badge ${pinjaman.status === 'selesai' ? 'badge-secondary' : 'badge-success'}`}>
-                  {pinjaman.status === 'selesai' ? 'Lunas Selesai' : 'Pinjaman Aktif Sedang Berjalan'}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  {user?.role === 'bendahara' && pinjaman.status === 'dicairkan' && unpaidAngsurans.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEarlyPayoffType('transfer_manual');
+                        setEarlyPayoffDate(new Date().toISOString().split('T')[0]);
+                        setEarlyPayoffKeterangan('');
+                        setShowEarlyPayoffModal(true);
+                      }}
+                      className="btn btn-primary btn-sm flex items-center gap-6"
+                      disabled={hasPartialAngsuran}
+                      title={hasPartialAngsuran ? 'Selesaikan angsuran berstatus sebagian terlebih dahulu sebelum pelunasan dipercepat' : 'Catat Pelunasan Dipercepat (hanya sisa pokok, tanpa jasa bulan belum berjalan)'}
+                    >
+                      <HiOutlineCheckCircle size={16} /> Catat Pelunasan Dipercepat
+                    </button>
+                  )}
+                  <span className={`badge ${pinjaman.status === 'selesai' ? 'badge-secondary' : 'badge-success'}`}>
+                    {pinjaman.status === 'selesai' ? 'Lunas Selesai' : 'Pinjaman Aktif Sedang Berjalan'}
+                  </span>
+                </div>
               </div>
 
               {/* PROGRESS BAR */}
@@ -476,8 +564,13 @@ const DetailPinjamanPage = () => {
                   <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--success)', marginTop: 4 }}>{formatRupiah(totalDibayar)}</div>
                 </div>
                 <div style={{ background: 'var(--bg-card)', padding: '12px 14px', borderRadius: 8, border: '1px solid var(--border-color)' }}>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Sisa Kewajiban Tagihan</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: sisaKewajiban > 0 ? 'var(--danger)' : 'var(--text-muted)', marginTop: 4 }}>{formatRupiah(sisaKewajiban)}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Sisa Pokok (Pelunasan Dipercepat)</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: sisaPokok > 0 ? 'var(--primary-600)' : 'var(--text-muted)', marginTop: 4 }}>{formatRupiah(sisaPokok)}</div>
+                  {sisaKewajiban > sisaPokok && (
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                      Total dgn jasa berjalan: {formatRupiah(sisaKewajiban)}
+                    </div>
+                  )}
                 </div>
                 <div style={{ background: 'var(--bg-card)', padding: '12px 14px', borderRadius: 8, border: '1px solid var(--border-color)' }}>
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Sisa Masa Angsuran</div>
@@ -496,44 +589,70 @@ const DetailPinjamanPage = () => {
               </div>
 
               {/* Rincian Khusus jika Perpanjangan */}
-              {pinjaman.jenis_pinjaman === 'perpanjangan' && (
-                <div style={{ 
-                  background: 'linear-gradient(135deg, rgba(245,158,11,0.06), rgba(59,130,246,0.06))', 
-                  border: '1px solid #fde68a', 
-                  borderRadius: 8, 
-                  padding: '12px 14px', 
-                  marginBottom: 14 
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8, fontSize: 13 }}>
-                    <HiOutlineRefresh style={{ color: 'var(--warning)' }} size={16} />
-                    <span>Rincian Skema Perpanjangan Pinjaman</span>
+              {pinjaman.jenis_pinjaman === 'perpanjangan' && (() => {
+                const isAlreadyDisbursed = ['dicairkan', 'selesai'].includes(pinjaman.status);
+                const useLivePreview = !isAlreadyDisbursed && Boolean(previewPencairan);
+                const displayPinjamanBaru = useLivePreview ? previewPencairan!.jumlah_pinjaman_baru : pinjaman.jumlah_pinjaman;
+                const displaySisaLama = useLivePreview ? previewPencairan!.sisa_pokok_lama_aktual : pinjaman.sisa_pinjaman_lama;
+                const displayDanaRisiko = useLivePreview ? previewPencairan!.dana_risiko : pinjaman.dana_risiko;
+                const displayTransfer = useLivePreview
+                  ? previewPencairan!.jumlah_ditransfer_aktual
+                  : (pinjaman.jumlah_ditransfer !== undefined && pinjaman.jumlah_ditransfer !== null ? pinjaman.jumlah_ditransfer : pinjaman.jumlah_pinjaman);
+
+                return (
+                  <div style={{ 
+                    background: 'linear-gradient(135deg, rgba(245,158,11,0.06), rgba(59,130,246,0.06))', 
+                    border: '1px solid #fde68a', 
+                    borderRadius: 8, 
+                    padding: '12px 14px', 
+                    marginBottom: 14 
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8, fontSize: 13 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <HiOutlineRefresh style={{ color: 'var(--warning)' }} size={16} />
+                        <span>
+                          {isAlreadyDisbursed
+                            ? 'Rincian Aktual Perpanjangan Pinjaman'
+                            : (useLivePreview ? 'Estimasi Terbaru Perpanjangan (Kalkulasi Server)' : 'Estimasi Awal Saat Pengajuan')}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center" style={{ padding: '3px 0', fontSize: 13 }}>
+                      <span style={{ color: 'var(--text-secondary)' }}>Pinjaman Sebelumnya:</span>
+                      <span style={{ fontWeight: 600 }}>
+                        {pinjaman.pinjaman_sebelumnya?.nomor_pinjaman || (pinjaman.pinjaman_sebelumnya_id ? `ID #${pinjaman.pinjaman_sebelumnya_id}` : '-')}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center" style={{ padding: '3px 0', fontSize: 13 }}>
+                      <span style={{ color: 'var(--text-secondary)' }}>Pinjaman Baru:</span>
+                      <span style={{ fontWeight: 600 }}>{formatRupiah(displayPinjamanBaru)}</span>
+                    </div>
+                    <div className="flex justify-between items-center" style={{ padding: '3px 0', fontSize: 13 }}>
+                      <span style={{ color: 'var(--text-secondary)' }}>
+                        {isAlreadyDisbursed ? 'Sisa Pokok Pinjaman Lama:' : 'Sisa Pokok Pinjaman Lama Terbaru:'}
+                      </span>
+                      <span style={{ fontWeight: 600, color: 'var(--danger)' }}>- {formatRupiah(displaySisaLama)}</span>
+                    </div>
+                    <div className="flex justify-between items-center" style={{ padding: '3px 0', fontSize: 13 }}>
+                      <span style={{ color: 'var(--text-secondary)' }}>Dana Risiko (1%):</span>
+                      <span style={{ fontWeight: 600, color: 'var(--warning)' }}>- {formatRupiah(displayDanaRisiko)}</span>
+                    </div>
+                    <div className="flex justify-between items-center" style={{ padding: '6px 0', borderTop: '1px dashed var(--border-color)', marginTop: 4, fontSize: 14, fontWeight: 700 }}>
+                      <span style={{ color: 'var(--text-primary)' }}>
+                        {isAlreadyDisbursed ? 'Jumlah Ditransfer (Aktual):' : 'Estimasi Jumlah Transfer Bersih:'}
+                      </span>
+                      <span style={{ color: 'var(--success)', fontSize: 15 }}>
+                        {formatRupiah(displayTransfer)}
+                      </span>
+                    </div>
+                    {!isAlreadyDisbursed && (
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                        * Nilai final akan dihitung ulang secara otomatis oleh server dari kondisi angsuran terbaru saat pencairan.
+                      </div>
+                    )}
                   </div>
-                  <div className="flex justify-between items-center" style={{ padding: '3px 0', fontSize: 13 }}>
-                    <span style={{ color: 'var(--text-secondary)' }}>Pinjaman Sebelumnya:</span>
-                    <span style={{ fontWeight: 600 }}>
-                      {pinjaman.pinjaman_sebelumnya?.nomor_pinjaman || (pinjaman.pinjaman_sebelumnya_id ? `ID #${pinjaman.pinjaman_sebelumnya_id}` : '-')}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center" style={{ padding: '3px 0', fontSize: 13 }}>
-                    <span style={{ color: 'var(--text-secondary)' }}>Sisa Pinjaman Lama:</span>
-                    <span style={{ fontWeight: 600, color: 'var(--danger)' }}>- {formatRupiah(pinjaman.sisa_pinjaman_lama)}</span>
-                  </div>
-                  <div className="flex justify-between items-center" style={{ padding: '3px 0', fontSize: 13 }}>
-                    <span style={{ color: 'var(--text-secondary)' }}>Dana Risiko (1%):</span>
-                    <span style={{ fontWeight: 600, color: 'var(--warning)' }}>- {formatRupiah(pinjaman.dana_risiko)}</span>
-                  </div>
-                  <div className="flex justify-between items-center" style={{ padding: '3px 0', fontSize: 13 }}>
-                    <span style={{ color: 'var(--text-secondary)' }}>Pinjaman Baru:</span>
-                    <span style={{ fontWeight: 600 }}>{formatRupiah(pinjaman.jumlah_pinjaman)}</span>
-                  </div>
-                  <div className="flex justify-between items-center" style={{ padding: '6px 0', borderTop: '1px dashed var(--border-color)', marginTop: 4, fontSize: 14, fontWeight: 700 }}>
-                    <span style={{ color: 'var(--text-primary)' }}>Jumlah yang Ditransfer:</span>
-                    <span style={{ color: 'var(--success)', fontSize: 15 }}>
-                      {formatRupiah(pinjaman.jumlah_ditransfer !== undefined && pinjaman.jumlah_ditransfer !== null ? pinjaman.jumlah_ditransfer : pinjaman.jumlah_pinjaman)}
-                    </span>
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               {[
                 ['Nomor Pinjaman', pinjaman.nomor_pinjaman],
@@ -636,7 +755,7 @@ const DetailPinjamanPage = () => {
                     {pinjaman.pencairan.bukti_pencairan ? (
                       pinjaman.pencairan.bukti_pencairan.toLowerCase().endsWith('.pdf') ? (
                         <a
-                          href={pinjaman.pencairan.bukti_pencairan.startsWith('http') ? pinjaman.pencairan.bukti_pencairan : `http://localhost:5000${pinjaman.pencairan.bukti_pencairan}`}
+                          href={getAuthUploadUrl(pinjaman.pencairan.bukti_pencairan)}
                           target="_blank"
                           rel="noreferrer"
                           className="btn btn-secondary btn-sm flex items-center gap-6"
@@ -647,12 +766,12 @@ const DetailPinjamanPage = () => {
                       ) : (
                         <div>
                           <a
-                            href={pinjaman.pencairan.bukti_pencairan.startsWith('http') ? pinjaman.pencairan.bukti_pencairan : `http://localhost:5000${pinjaman.pencairan.bukti_pencairan}`}
+                            href={getAuthUploadUrl(pinjaman.pencairan.bukti_pencairan)}
                             target="_blank"
                             rel="noreferrer"
                           >
                             <img
-                              src={pinjaman.pencairan.bukti_pencairan.startsWith('http') ? pinjaman.pencairan.bukti_pencairan : `http://localhost:5000${pinjaman.pencairan.bukti_pencairan}`}
+                              src={getAuthUploadUrl(pinjaman.pencairan.bukti_pencairan)}
                               alt="Bukti Transfer"
                               style={{ maxHeight: 180, maxWidth: '100%', objectFit: 'contain', borderRadius: 6, border: '1px solid var(--border-color)' }}
                             />
@@ -691,38 +810,80 @@ const DetailPinjamanPage = () => {
                 <div className="card" style={{ marginBottom: 16 }}>
                   <h4 style={{ color: 'var(--text-primary)', marginBottom: 16 }}>Pencairan Dana</h4>
 
-                  {pinjaman.jenis_pinjaman === 'perpanjangan' && (
-                    <div style={{ background: '#eff6ff', padding: '12px 14px', borderRadius: 8, border: '1px solid #bfdbfe', marginBottom: 14 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: '#1d4ed8', marginBottom: 6 }}>Rincian Pencairan Perpanjangan</div>
-                      <div className="flex justify-between" style={{ fontSize: 12, padding: '2px 0' }}>
-                        <span style={{ color: 'var(--text-secondary)' }}>Total Pinjaman Baru:</span>
-                        <span style={{ fontWeight: 500 }}>{formatRupiah(pinjaman.jumlah_pinjaman)}</span>
+                  {pinjaman.jenis_pinjaman === 'perpanjangan' && (() => {
+                    const livePinjamanBaru = previewPencairan ? previewPencairan.jumlah_pinjaman_baru : pinjaman.jumlah_pinjaman;
+                    const liveSisaLama = previewPencairan ? previewPencairan.sisa_pokok_lama_aktual : pinjaman.sisa_pinjaman_lama;
+                    const liveDanaRisiko = previewPencairan ? previewPencairan.dana_risiko : pinjaman.dana_risiko;
+                    const liveTransfer = previewPencairan
+                      ? previewPencairan.jumlah_ditransfer_aktual
+                      : (pinjaman.jumlah_ditransfer !== undefined && pinjaman.jumlah_ditransfer !== null ? pinjaman.jumlah_ditransfer : pinjaman.jumlah_pinjaman);
+
+                    return (
+                      <div style={{ background: '#eff6ff', padding: '12px 14px', borderRadius: 8, border: '1px solid #bfdbfe', marginBottom: 14 }}>
+                        <div className="flex justify-between items-center" style={{ marginBottom: 8, gap: 8, flexWrap: 'wrap' }}>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: '#1d4ed8' }}>
+                            Preview Kalkulasi Pencairan Terbaru (Server)
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleRefreshPreview}
+                            disabled={refreshingPreview || actionLoading}
+                            className="btn btn-secondary btn-xs flex items-center gap-4"
+                            style={{ fontSize: 11, padding: '4px 8px' }}
+                          >
+                            <HiOutlineRefresh size={13} /> {refreshingPreview ? 'Memuat...' : 'Perbarui Kalkulasi'}
+                          </button>
+                        </div>
+
+                        {previewPencairan?.snapshot_berubah && (
+                          <div style={{ background: '#fef3c7', border: '1px solid #f59e0b', color: '#92400e', borderRadius: 6, padding: '8px 10px', fontSize: 12, marginBottom: 8 }}>
+                            Sisa pokok pinjaman lama telah berubah sejak pengajuan awal (snapshot pengajuan: {formatRupiah(pinjaman.sisa_pinjaman_lama)}). Preview di bawah menampilkan kalkulasi terbaru dari server.
+                          </div>
+                        )}
+
+                        {previewPencairan?.has_partial_angsuran && (
+                          <div style={{ background: '#fee2e2', border: '1px solid #ef4444', color: '#991b1b', borderRadius: 6, padding: '8px 10px', fontSize: 12, marginBottom: 8 }}>
+                            Pencairan perpanjangan diblokir karena angsuran ke-{previewPencairan.partial_angsuran_ke || ''} pada pinjaman lama masih berstatus <strong>sebagian</strong>. Harap selesaikan atau klarifikasi angsuran parsial terlebih dahulu.
+                          </div>
+                        )}
+
+                        <div className="flex justify-between" style={{ fontSize: 12, padding: '2px 0' }}>
+                          <span style={{ color: 'var(--text-secondary)' }}>Nominal Pinjaman Baru:</span>
+                          <span style={{ fontWeight: 500 }}>{formatRupiah(livePinjamanBaru)}</span>
+                        </div>
+                        <div className="flex justify-between" style={{ fontSize: 12, padding: '2px 0' }}>
+                          <span style={{ color: 'var(--text-secondary)' }}>Sisa Pokok Pinjaman Lama Terbaru:</span>
+                          <span style={{ color: 'var(--danger)', fontWeight: 500 }}>- {formatRupiah(liveSisaLama)}</span>
+                        </div>
+                        <div className="flex justify-between" style={{ fontSize: 12, padding: '2px 0' }}>
+                          <span style={{ color: 'var(--text-secondary)' }}>Dana Risiko ({previewPencairan?.dana_risiko_persen ?? 1}%):</span>
+                          <span style={{ color: 'var(--warning)', fontWeight: 500 }}>- {formatRupiah(liveDanaRisiko)}</span>
+                        </div>
+                        <div className="flex justify-between" style={{ fontSize: 13, padding: '6px 0', borderTop: '1px solid #bfdbfe', marginTop: 4, fontWeight: 700 }}>
+                          <span style={{ color: '#1d4ed8' }}>Jumlah Transfer Bersih (Preview Terbaru):</span>
+                          <span style={{ color: Number(liveTransfer) > 0 ? 'var(--success)' : 'var(--danger)' }}>
+                            {formatRupiah(liveTransfer)}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11, color: '#475569', marginTop: 4 }}>
+                          * Saat tombol konfirmasi ditekan, backend tetap menghitung ulang nilai aktual dalam transaksi database.
+                        </div>
                       </div>
-                      <div className="flex justify-between" style={{ fontSize: 12, padding: '2px 0' }}>
-                        <span style={{ color: 'var(--text-secondary)' }}>Pelunasan Sisa Pinjaman Lama:</span>
-                        <span style={{ color: 'var(--danger)', fontWeight: 500 }}>- {formatRupiah(pinjaman.sisa_pinjaman_lama)}</span>
-                      </div>
-                      <div className="flex justify-between" style={{ fontSize: 12, padding: '2px 0' }}>
-                        <span style={{ color: 'var(--text-secondary)' }}>Dana Risiko (1%):</span>
-                        <span style={{ color: 'var(--warning)', fontWeight: 500 }}>- {formatRupiah(pinjaman.dana_risiko)}</span>
-                      </div>
-                      <div className="flex justify-between" style={{ fontSize: 13, padding: '6px 0', borderTop: '1px solid #bfdbfe', marginTop: 4, fontWeight: 700 }}>
-                        <span style={{ color: '#1d4ed8' }}>Nominal Aktual yang Ditransfer:</span>
-                        <span style={{ color: 'var(--success)' }}>
-                          {formatRupiah(pinjaman.jumlah_ditransfer !== undefined && pinjaman.jumlah_ditransfer !== null ? pinjaman.jumlah_ditransfer : pinjaman.jumlah_pinjaman)}
-                        </span>
-                      </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   <div className="form-group">
                     <label className="form-label">
-                      {pinjaman.jenis_pinjaman === 'perpanjangan' ? 'Jumlah Transfer Pencairan (Bersih)' : 'Jumlah Pencairan (Sesuai Pinjaman Disetujui)'}
+                      {pinjaman.jenis_pinjaman === 'perpanjangan' ? 'Estimasi Jumlah Transfer Bersih (Dihitung Server)' : 'Jumlah Pencairan (Sesuai Pinjaman Disetujui)'}
                     </label>
                     <input 
                       type="text" 
                       className="form-input" 
-                      value={formatRupiah(pinjaman.jenis_pinjaman === 'perpanjangan' ? (pinjaman.jumlah_ditransfer || pinjaman.jumlah_pinjaman) : pinjaman.jumlah_pinjaman)} 
+                      value={formatRupiah(
+                        pinjaman.jenis_pinjaman === 'perpanjangan'
+                          ? (previewPencairan ? previewPencairan.jumlah_ditransfer_aktual : (pinjaman.jumlah_ditransfer ?? pinjaman.jumlah_pinjaman))
+                          : pinjaman.jumlah_pinjaman
+                      )} 
                       disabled 
                       style={{ background: 'var(--bg-secondary, #f1f5f9)', fontWeight: 600 }} 
                     />
@@ -792,7 +953,17 @@ const DetailPinjamanPage = () => {
                       </div>
                     )}
                   </div>
-                  <button type="button" onClick={handleCairkan} className="btn btn-primary btn-lg btn-block" disabled={actionLoading}>
+                  <button
+                    type="button"
+                    onClick={handleCairkan}
+                    className="btn btn-primary btn-lg btn-block"
+                    disabled={
+                      actionLoading ||
+                      refreshingPreview ||
+                      Boolean(pinjaman.jenis_pinjaman === 'perpanjangan' && previewPencairan?.has_partial_angsuran) ||
+                      Boolean(pinjaman.jenis_pinjaman === 'perpanjangan' && previewPencairan && previewPencairan.jumlah_ditransfer_aktual <= 0)
+                    }
+                  >
                     {actionLoading ? <span className="spinner spinner-sm"></span> : 'Cairkan Dana & Bentuk Jadwal Angsuran'}
                   </button>
                 </div>
@@ -1096,6 +1267,112 @@ const DetailPinjamanPage = () => {
                 >
                   {submittingPay ? <span className="spinner spinner-sm"></span> : <HiOutlineCheckCircle size={16} />}
                   {submittingPay ? 'Menyimpan...' : 'Catat Pembayaran'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL PELUNASAN DIPERCEPAT (BENDAHARA) */}
+      {showEarlyPayoffModal && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 9999, backdropFilter: 'blur(4px)', padding: 16 }}>
+          <div style={{ background: 'var(--bg-card)', borderRadius: 12, padding: 24, maxWidth: 520, width: '100%', boxShadow: 'var(--shadow-modal)', maxHeight: '90vh', overflowY: 'auto' }}>
+            <div className="flex justify-between items-center mb-16" style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: 12 }}>
+              <div className="flex items-center gap-8">
+                <div style={{ background: 'rgba(59,130,246,0.1)', color: 'var(--primary-600)', padding: 8, borderRadius: 8, display: 'flex' }}>
+                  <HiOutlineCheckCircle size={22} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>Pelunasan Dipercepat Pinjaman</h3>
+                  <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>Hanya membayar sisa pokok; jasa periode belum berjalan Rp 0</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowEarlyPayoffModal(false)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
+              >
+                <HiOutlineX size={20} />
+              </button>
+            </div>
+
+            <div style={{ background: 'var(--bg-secondary)', padding: '12px 14px', borderRadius: 8, marginBottom: 16, border: '1px solid var(--border-color)' }}>
+              <div className="flex justify-between" style={{ fontSize: 13, padding: '3px 0' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Anggota / No. Pinjaman:</span>
+                <span style={{ fontWeight: 600 }}>{pinjaman.anggota?.nama_lengkap || '-'} ({pinjaman.nomor_pinjaman})</span>
+              </div>
+              <div className="flex justify-between" style={{ fontSize: 13, padding: '3px 0' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Pokok Sudah Terbayar ({lunasCount} bln):</span>
+                <span style={{ fontWeight: 500, color: 'var(--success)' }}>{formatRupiah(pokokTerbayar)}</span>
+              </div>
+              <div className="flex justify-between" style={{ fontSize: 13, padding: '3px 0' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Jasa Sudah Terbayar:</span>
+                <span style={{ fontWeight: 500 }}>{formatRupiah(jasaTerbayar)}</span>
+              </div>
+              <div className="flex justify-between" style={{ fontSize: 13, padding: '3px 0' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Jasa Periode Belum Berjalan ({unpaidAngsurans.length} bln):</span>
+                <span style={{ fontWeight: 500, color: 'var(--text-muted)' }}>Rp 0 (dihapus dari {formatRupiah(sisaJasaBelumBerjalan)})</span>
+              </div>
+              <div className="flex justify-between" style={{ fontSize: 14, padding: '8px 0 2px', borderTop: '1px dashed var(--border-color)', marginTop: 6 }}>
+                <span style={{ color: 'var(--text-primary)', fontWeight: 700 }}>Total Pelunasan (Sisa Pokok):</span>
+                <span style={{ color: 'var(--primary-600)', fontWeight: 800, fontSize: 16 }}>{formatRupiah(sisaPokok)}</span>
+              </div>
+            </div>
+
+            <form onSubmit={handleEarlyPayoffSubmit}>
+              <div className="form-group mb-12">
+                <label className="form-label">Metode Pembayaran *</label>
+                <select
+                  className="form-select"
+                  value={earlyPayoffType}
+                  onChange={(e) => setEarlyPayoffType(e.target.value as any)}
+                  required
+                >
+                  <option value="transfer_manual">Transfer Manual (Bank Koperasi)</option>
+                  <option value="setoran_tunai">Pembayaran Langsung (Setoran Tunai)</option>
+                  <option value="potongan_gaji">Potongan Gaji</option>
+                </select>
+              </div>
+
+              <div className="form-group mb-12">
+                <label className="form-label">Tanggal Pelunasan *</label>
+                <input
+                  type="date"
+                  className="form-input"
+                  value={earlyPayoffDate}
+                  onChange={(e) => setEarlyPayoffDate(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group mb-16">
+                <label className="form-label">Keterangan / Catatan (Opsional)</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={earlyPayoffKeterangan}
+                  onChange={(e) => setEarlyPayoffKeterangan(e.target.value)}
+                  placeholder="Contoh: Pelunasan dipercepat sebelum tenor berakhir"
+                />
+              </div>
+
+              <div className="flex justify-end gap-10 mt-20" style={{ borderTop: '1px solid var(--border-color)', paddingTop: 14 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowEarlyPayoffModal(false)}
+                  className="btn btn-secondary"
+                  disabled={submittingEarlyPayoff}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary flex items-center gap-6"
+                  disabled={submittingEarlyPayoff}
+                >
+                  {submittingEarlyPayoff ? <span className="spinner spinner-sm"></span> : <HiOutlineCheckCircle size={16} />}
+                  {submittingEarlyPayoff ? 'Memproses...' : `Konfirmasi Lunas (${formatRupiah(sisaPokok)})`}
                 </button>
               </div>
             </form>

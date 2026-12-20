@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { HiOutlineBell, HiOutlineChevronDown, HiOutlineUser, HiOutlineKey, HiOutlineLogout, HiOutlineExclamationCircle, HiOutlineMenu } from 'react-icons/hi';
-import { notifikasiService, UPLOAD_BASE_URL } from '../services';
+import { notifikasiService, getAuthUploadUrl } from '../services';
 
 interface Notifikasi {
   id: number;
@@ -62,7 +62,7 @@ const Topbar = ({ onMenuClick }: TopbarProps) => {
   const showRoleUnderName = !displayName.toLowerCase().includes(currentRoleText.toLowerCase());
   const noAnggota = user?.anggota?.no_anggota || user?.no_anggota || null;
   const fotoUrl = (user?.anggota as { foto?: string | null } | null | undefined)?.foto
-    ? `${UPLOAD_BASE_URL}/${(user?.anggota as { foto?: string | null }).foto}`
+    ? getAuthUploadUrl((user?.anggota as { foto?: string | null }).foto)
     : null;
   const initial = displayName.charAt(0).toUpperCase();
 

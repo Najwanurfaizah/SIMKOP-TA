@@ -19,9 +19,47 @@
   color: #111827;
 }
 
-@media (max-width: 768px) {
+@media screen and (max-width: 768px) {
   .surat-permohonan-paper {
-    padding: 24px 16px;
+    padding: 20px 14px;
+    overflow-x: auto;
+  }
+
+  .kop-logo {
+    width: 54px;
+    height: 54px;
+  }
+
+  .kop-title-1,
+  .kop-title-2 {
+    font-size: 12.5px;
+  }
+
+  .surat-info-table,
+  .surat-info-table tbody,
+  .surat-info-table tr,
+  .surat-info-table td {
+    display: block;
+    width: 100% !important;
+    height: auto !important;
+  }
+
+  .surat-info-table tr {
+    margin-bottom: 10px;
+  }
+
+  .surat-info-table td {
+    padding: 2px 0;
+    border-bottom: none;
+  }
+
+  .refund-table {
+    font-size: 12.5px;
+  }
+
+  .refund-table th,
+  .refund-table td {
+    padding: 6px 8px;
   }
 }
 
@@ -449,9 +487,41 @@
   .surat-permohonan-paper {
     border: none !important;
     box-shadow: none !important;
-    padding: 0 !important;
+    padding: 8mm 14mm !important;
     margin: 0 !important;
     width: 100% !important;
+    font-size: 11pt !important;
+    line-height: 1.4 !important;
+  }
+  .surat-info-table {
+    display: table !important;
+    width: 100% !important;
+    margin-bottom: 12px !important;
+  }
+  .surat-info-table tbody {
+    display: table-row-group !important;
+  }
+  .surat-info-table tr {
+    display: table-row !important;
+  }
+  .surat-info-table td {
+    display: table-cell !important;
+    padding: 2.5px 0 !important;
+    font-size: 11pt !important;
+  }
+  .surat-label-col {
+    width: 28% !important;
+  }
+  .surat-colon-col {
+    width: 3% !important;
+  }
+  .surat-value-col {
+    width: 69% !important;
+  }
+  .refund-summary-card {
+    padding: 10px 14px !important;
+    margin: 10px 0 12px !important;
+    page-break-inside: avoid !important;
   }
   .surat-textarea-input,
   .surat-field-input {

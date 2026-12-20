@@ -83,6 +83,7 @@ export interface MemberLoanGroup {
 
 export interface MonitoringAngsuranPagination {
   page?: number;
+  limit?: number;
   total?: number;
   totalPages?: number;
 }
@@ -95,6 +96,7 @@ export interface MonitoringAngsuranData {
 export interface AngsuranFilterParams {
   status?: string;
   search?: string;
+  page?: number;
   limit?: number;
 }
 
@@ -121,6 +123,7 @@ const MonitoringAngsuranPage = () => {
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState('');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<(string | number)[]>([]);
   const [updating, setUpdating] = useState(false);
 
@@ -136,17 +139,21 @@ const MonitoringAngsuranPage = () => {
   const [historyModalRecord, setHistoryModalRecord] = useState<MonitoringAngsuranRecord | null>(null);
 
   useEffect(() => { 
-    fetchData(); 
+    fetchData(page); 
     setSelectedIds([]);
-  }, [filterStatus]);
+  }, [filterStatus, page]);
 
-  const fetchData = async () => {
+  const fetchData = async (targetPage: number = page) => {
     try {
       const params: AngsuranFilterParams = {};
       if (user?.role === 'ketua') {
         params.limit = 1000;
+      } else {
+        params.page = targetPage;
+        if (filterStatus) {
+          params.status = filterStatus;
+        }
       }
-      if (filterStatus) params.status = filterStatus;
       if (search) params.search = search;
       const res = await angsuranService.getMonitoring(params as Record<string, unknown>);
       setData(res.data);
@@ -414,7 +421,6 @@ const MonitoringAngsuranPage = () => {
               <option value="">Semua Status Pinjaman</option>
               <option value="aktif">Pinjaman Aktif (Sedang Berjalan)</option>
               <option value="selesai">Selesai (Lunas)</option>
-              <option value="terlambat">Ada Angsuran Terlambat</option>
             </select>
 
             <form onSubmit={(e) => { e.preventDefault(); fetchData(); }} className="flex gap-8">
@@ -555,14 +561,33 @@ const MonitoringAngsuranPage = () => {
       {/* FILTER & ACTION BAR */}
       <div className="card" style={{ marginBottom: 24 }}>
         <div className="flex justify-between items-center flex-wrap gap-16">
-          <select className="form-select" style={{ width: 200 }} value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+          <select
+            className="form-select"
+            style={{ width: 200 }}
+            value={filterStatus}
+            onChange={(e) => {
+              setFilterStatus(e.target.value);
+              setPage(1);
+              setSelectedIds([]);
+            }}
+          >
             <option value="">Semua Status</option>
             <option value="belum_bayar">Belum Bayar</option>
             <option value="sebagian">Sebagian</option>
             <option value="lunas">Lunas</option>
-            <option value="terlambat">Terlambat</option>
           </select>
-          <form onSubmit={(e) => { e.preventDefault(); fetchData(); }} className="flex gap-8">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setSelectedIds([]);
+              if (page !== 1) {
+                setPage(1);
+              } else {
+                fetchData(1);
+              }
+            }}
+            className="flex gap-8"
+          >
             <div style={{ position: 'relative', flex: 1, minWidth: 260 }}>
               <HiOutlineSearch style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
               <input type="text" className="form-input" style={{ paddingLeft: 42 }} placeholder="Cari nama atau no. anggota..." value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -739,6 +764,48 @@ const MonitoringAngsuranPage = () => {
             </tbody>
           </table>
         </div>
+
+        {/* PAGINATION (BENDAHARA) */}
+        {(() => {
+          const currentPage = data.pagination?.page || page;
+          const totalPages = Math.max(1, data.pagination?.totalPages || 0);
+          const totalItems = data.pagination?.total ?? (data.angsuran?.length || 0);
+
+          return (
+            <div
+              className="flex justify-between items-center flex-wrap gap-12"
+              style={{
+                padding: '14px 16px',
+                borderTop: '1px solid var(--border-color)',
+                fontSize: 13,
+                color: 'var(--text-secondary)'
+              }}
+            >
+              <span>
+                Halaman <strong>{currentPage}</strong> dari <strong>{totalPages}</strong> | Total{' '}
+                <strong>{totalItems}</strong> angsuran
+              </span>
+              <div className="flex items-center gap-8">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                >
+                  Sebelumnya
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setPage((prev) => (prev < totalPages ? prev + 1 : prev))}
+                >
+                  Berikutnya
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* MODAL 1: CATAT PEMBAYARAN ANGSURAN */}

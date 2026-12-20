@@ -122,6 +122,19 @@ export interface PinjamanSaya {
   angsuran?: DetailAngsuran[];
 }
 
+export interface PreviewPencairanPerpanjangan {
+  jumlah_pinjaman_baru: number;
+  sisa_pokok_lama_aktual: number;
+  dana_risiko_persen: number;
+  dana_risiko: number;
+  jumlah_ditransfer_aktual: number;
+  jumlah_angsuran_lama_belum_lunas: number;
+  has_partial_angsuran: boolean;
+  partial_angsuran_ke: number | null;
+  snapshot_berubah: boolean;
+  dihitung_pada?: string;
+}
+
 export interface DetailPinjaman {
   pinjaman_id?: number | string;
   id?: number | string;

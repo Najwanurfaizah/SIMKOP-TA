@@ -50,8 +50,9 @@ const RegisterPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Electronic approval state
+  // Electronic approval & privacy consent state
   const [isApproved, setIsApproved] = useState(false);
+  const [privacyConsent, setPrivacyConsent] = useState(false);
 
   // Success modal state
   const [showSuccessModal, setShowSuccessModal] = useState(false);
@@ -154,6 +155,11 @@ const RegisterPage = () => {
 
     if (!isApproved) {
       toast.error('Persetujuan elektronik belum dikonfirmasi. Silakan kembali ke langkah Formulir.');
+      return;
+    }
+
+    if (!privacyConsent) {
+      toast.error('Mohon setujui Pemberitahuan Privasi & Perlindungan Data Pribadi sebelum mengirim pendaftaran.');
       return;
     }
 
@@ -813,6 +819,29 @@ const RegisterPage = () => {
                     </div>
                   )}
                 </div>
+              </div>
+
+              {/* PERSETUJUAN PRIVASI & PERLINDUNGAN DATA PRIBADI (UU PDP) */}
+              <div
+                style={{
+                  marginTop: 18,
+                  padding: '14px 16px',
+                  borderRadius: 10,
+                  background: '#f8fafc',
+                  border: '1px solid #cbd5e1'
+                }}
+              >
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', fontSize: 13, lineHeight: 1.5, color: '#334155' }}>
+                  <input
+                    type="checkbox"
+                    checked={privacyConsent}
+                    onChange={(e) => setPrivacyConsent(e.target.checked)}
+                    style={{ marginTop: 3, width: 16, height: 16, flexShrink: 0 }}
+                  />
+                  <span>
+                    <strong>Persetujuan Privasi &amp; Perlindungan Data Pribadi:</strong> Saya menyetujui bahwa data pribadi dan dokumen (termasuk NIP/NIK, KTP, SK Kerja, serta data kepegawaian) yang saya berikan akan disimpan dan diproses secara terbatas oleh pengurus KPRI FT UNAND hanya untuk keperluan administrasi keanggotaan, simpan pinjam, dan audit internal koperasi sesuai prinsip perlindungan data pribadi.
+                  </span>
+                </label>
               </div>
 
               {/* FOOTER NAVIGATION STEP 3 */}

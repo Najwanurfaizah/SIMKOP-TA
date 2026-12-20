@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { pengunduranDiriService, UPLOAD_BASE_URL } from '../../services';
+import { pengunduranDiriService, getAuthUploadUrl } from '../../services';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../contexts/AuthContext';
 import ApprovalStamp from '../../components/ApprovalStamp';
@@ -626,7 +626,7 @@ const DaftarPengunduranPage: React.FC = () => {
                           </div>
                         </div>
                         <a
-                          href={`${UPLOAD_BASE_URL}/lainnya/${selectedDetail.bukti_transfer}`}
+                          href={getAuthUploadUrl(`lainnya/${selectedDetail.bukti_transfer}`)}
                           target="_blank"
                           rel="noreferrer"
                           className="btn btn-outline btn-sm"

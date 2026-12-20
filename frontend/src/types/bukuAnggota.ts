@@ -36,7 +36,6 @@ export interface RingkasanBukuAnggota {
   totalSimpananLunas: number;
   totalSimpananPokok: number;
   totalSimpananWajib: number;
-  totalSimpananSukarela: number;
   simpananPendingCount: number;
   totalPinjamanNominal: number;
   sisaPokokPinjaman: number;
@@ -50,7 +49,7 @@ export interface RingkasanBukuAnggota {
 export interface SimpananItem {
   simpanan_id: number;
   anggota_id: number;
-  jenis: 'pokok' | 'wajib' | 'sukarela' | string;
+  jenis: 'pokok' | 'wajib' | string;
   jumlah: number | string;
   periode?: string | null;
   due_date?: string | null;

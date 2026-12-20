@@ -1,8 +1,15 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
+  HiOutlineArrowRight,
+  HiOutlineBookOpen,
+  HiOutlineCash,
+  HiOutlineClipboardCheck,
+  HiOutlineCreditCard,
+  HiOutlineLogin,
   HiOutlineOfficeBuilding,
   HiOutlineShieldCheck,
+  HiOutlineUserAdd,
   HiOutlineUserGroup,
 } from 'react-icons/hi';
 import './LandingPage.css';
@@ -34,20 +41,105 @@ const LandingPage = () => {
       <main className="landing-main">
         {/* HERO SECTION */}
         <section className="hero-banner">
+          <div className="hero-bg-pattern" aria-hidden="true" />
+          <div className="hero-bg-glow" aria-hidden="true" />
           <div className="hero-container">
-            <div className="hero-content">
-              <div className="hero-eyebrow">
-                <span className="hero-eyebrow-dot" aria-hidden="true" />
-                Portal Resmi KPRI FT UNAND
+            <div className="hero-layout">
+              <div className="hero-content">
+                <div className="hero-eyebrow">
+                  <span className="hero-eyebrow-dot" aria-hidden="true" />
+                  Portal Resmi KPRI FT UNAND
+                </div>
+                <h1 className="hero-heading">
+                  Sistem Informasi Manajemen Koperasi Pegawai Negeri
+                </h1>
+                <div className="hero-line" aria-hidden="true" />
+                <p className="hero-subheading">
+                  Portal digital KPRI Fakultas Teknik Universitas Andalas untuk memudahkan
+                  pengelolaan administrasi keanggotaan, simpan pinjam, dan informasi koperasi.
+                </p>
+
+                <div className="hero-actions">
+                  <Link to="/login" className="hero-btn hero-btn-primary">
+                    <HiOutlineLogin className="hero-btn-icon" aria-hidden="true" />
+                    <span>Masuk Sistem</span>
+                  </Link>
+                  <Link to="/register" className="hero-btn hero-btn-secondary">
+                    <HiOutlineUserAdd className="hero-btn-icon" aria-hidden="true" />
+                    <span>Pendaftaran Anggota</span>
+                  </Link>
+                </div>
+
+                <p className="hero-track-note">
+                  Sudah mengajukan pendaftaran?{' '}
+                  <Link to="/pendaftaran/lacak" className="hero-track-link">
+                    Lacak status pendaftaran
+                    <HiOutlineArrowRight className="hero-track-icon" aria-hidden="true" />
+                  </Link>
+                </p>
               </div>
-              <h1 className="hero-heading">
-                Sistem Informasi Manajemen Koperasi Pegawai Negeri
-              </h1>
-              <div className="hero-line" aria-hidden="true" />
-              <p className="hero-subheading">
-                Portal digital KPRI Fakultas Teknik Universitas Andalas untuk memudahkan
-                pengelolaan administrasi keanggotaan, simpan pinjam, dan informasi koperasi.
-              </p>
+
+              <aside className="hero-portal-card" aria-label="Cakupan layanan sistem">
+                <div className="portal-card-header">
+                  <span className="portal-card-kicker">Cakupan Sistem</span>
+                  <h2 className="portal-card-title">Layanan Terintegrasi</h2>
+                </div>
+
+                <ul className="portal-card-list">
+                  <li className="portal-item">
+                    <div className="portal-item-icon" aria-hidden="true">
+                      <HiOutlineClipboardCheck />
+                    </div>
+                    <div className="portal-item-body">
+                      <span className="portal-item-title">Pendaftaran Daring</span>
+                      <span className="portal-item-desc">
+                        Pengajuan, unggah berkas, verifikasi, dan pelacakan status
+                      </span>
+                    </div>
+                  </li>
+
+                  <li className="portal-item">
+                    <div className="portal-item-icon" aria-hidden="true">
+                      <HiOutlineCash />
+                    </div>
+                    <div className="portal-item-body">
+                      <span className="portal-item-title">Simpanan Anggota</span>
+                      <span className="portal-item-desc">
+                        Pencatatan dan pemantauan simpanan secara terstruktur
+                      </span>
+                    </div>
+                  </li>
+
+                  <li className="portal-item">
+                    <div className="portal-item-icon" aria-hidden="true">
+                      <HiOutlineCreditCard />
+                    </div>
+                    <div className="portal-item-body">
+                      <span className="portal-item-title">Pinjaman &amp; Angsuran</span>
+                      <span className="portal-item-desc">
+                        Pengajuan, persetujuan berjenjang, dan monitoring cicilan
+                      </span>
+                    </div>
+                  </li>
+
+                  <li className="portal-item">
+                    <div className="portal-item-icon" aria-hidden="true">
+                      <HiOutlineBookOpen />
+                    </div>
+                    <div className="portal-item-body">
+                      <span className="portal-item-title">Buku Anggota &amp; Laporan</span>
+                      <span className="portal-item-desc">
+                        Rekap keanggotaan, dokumen cetak, dan laporan keuangan
+                      </span>
+                    </div>
+                  </li>
+                </ul>
+
+                <div className="portal-card-footer">
+                  <span className="portal-footer-dot" aria-hidden="true" />
+                  <span>Gedung Koperasi FT UNAND · Kampus Limau Manih</span>
+                </div>
+              </aside>
             </div>
           </div>
         </section>

@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 
-class TokenService {
+class TokenHelper {
   hashToken(token) {
     return crypto.createHash('sha256').update(token).digest('hex');
   }
@@ -11,11 +11,11 @@ class TokenService {
   }
 
   generateVerificationExpiresAt() {
-    return new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+    return new Date(Date.now() + 24 * 60 * 60 * 1000);
   }
 
   generateResetExpiresAt() {
-    return new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+    return new Date(Date.now() + 60 * 60 * 1000);
   }
 
   generateJWT(user) {
@@ -30,6 +30,13 @@ class TokenService {
       }
     );
   }
+
+  verifyJWT(token) {
+    return jwt.verify(token, process.env.JWT_SECRET);
+  }
 }
 
-module.exports = new TokenService();
+const tokenHelper = new TokenHelper();
+tokenHelper.TokenHelper = TokenHelper;
+
+module.exports = tokenHelper;

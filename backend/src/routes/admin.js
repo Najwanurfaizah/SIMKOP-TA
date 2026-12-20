@@ -3,7 +3,10 @@ const router = express.Router();
 const adminController = require('../controllers/adminController');
 const { authenticate, authorize } = require('../middleware/auth');
 
-// All admin routes require authentication and role 'admin'
+// Audit Log monitoring (dapat diakses oleh Admin dan Ketua untuk pengawasan & akuntabilitas)
+router.get('/activity-logs', authenticate, authorize('admin', 'ketua'), adminController.getActivityLogs);
+
+// All remaining admin routes require authentication and role 'admin'
 router.use(authenticate, authorize('admin'));
 
 // 1. Stats

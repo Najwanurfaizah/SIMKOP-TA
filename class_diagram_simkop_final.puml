@@ -1,368 +1,715 @@
 @startuml
-title Class Diagram Sistem Informasi Manajemen Koperasi Pegawai FT UNAND (SIMKOP)
+title Implementation Class Diagram SIMKOP (OOP Pragmatis — Sesuai Source Code Aktual)
 
 hide circle
 skinparam classAttributeIconSize 0
 skinparam defaultFontName Arial
-skinparam defaultFontSize 11
+skinparam defaultFontSize 10
 skinparam roundcorner 3
 skinparam shadowing false
-skinparam nodesep 90
-skinparam ranksep 120
+skinparam nodesep 60
+skinparam ranksep 75
 skinparam dpi 150
+skinparam packageStyle rectangle
 skinparam ArrowFontName Arial
-skinparam ArrowFontSize 14
-skinparam ArrowFontStyle bold
+skinparam ArrowFontSize 10
 skinparam ArrowFontColor #4B2E83
 skinparam ArrowColor #7B68C8
-skinparam ArrowThickness 1.3
+skinparam ArrowThickness 1.2
 skinparam class {
     BackgroundColor #ECECFF
     BorderColor #9370DB
     FontColor #000000
     AttributeFontColor #000000
-    AttributeFontSize 10
+    AttributeFontSize 9
 }
 
-class Role {
-    - role_id : int {PK}
-    {field} + nama_role : varchar(50)
-    {field} + deskripsi : varchar(255)
-    + created_at : datetime
-    + updated_at : datetime
+' ============================================================
+' 1. CONTROLLER CLASSES (1 BaseController + 14 Controller)
+' ============================================================
+package "Controller Classes (backend/src/controllers)" {
+    class BaseController <<controller>> {
+        # _sendSuccess(res, data, status = 200)
+        # _sendError(res, error, fallbackMessage)
+        # _getCurrentUserId(req)
+        # _isPengurus(req)
+    }
+
+    class AuthController <<controller>> {
+        - #tokenHelper : TokenHelper
+        - #passwordHelper : PasswordHelper
+        - #emailAdapter : EmailAdapter
+        - #activityLogHelper : ActivityLogHelper
+        --
+        - #publicUser(user, anggota)
+        + register(req, res)
+        + login(req, res)
+        + verifyEmail(req, res)
+        + getMe(req, res)
+        + resendVerification(req, res)
+        + forgotPassword(req, res)
+        + resetPassword(req, res)
+        + changePassword(req, res)
+        + aktivasiAkun(req, res)
+    }
+
+    class PendaftaranController <<controller>> {
+        - #midtransAdapter : MidtransAdapter
+        - #emailAdapter : EmailAdapter
+        - #tokenHelper : TokenHelper
+        - #pembayaranHelper : PembayaranHelper
+        - #activityLogHelper : ActivityLogHelper
+        --
+        - #getInitialPaymentAmounts()
+        - #getCurrentPeriode()
+        # _processBayarSimpananPokok(params)
+        + getStatus(req, res)
+        + submitForm(req, res)
+        + uploadDokumen(req, res)
+        + bayarSimpananPokok(req, res)
+        + requestTracking(req, res)
+        + getTrackingStatus(req, res)
+        + bayarPokokViaToken(req, res)
+        + syncTrackingPayment(req, res)
+        + getCalonAnggota(req, res)
+        + getDetailCalonAnggota(req, res)
+        + mintaPerbaikan(req, res)
+        + approve(req, res)
+    }
+
+    class AnggotaController <<controller>> {
+        - #tokenHelper : TokenHelper
+        - #passwordHelper : PasswordHelper
+        - #activityLogHelper : ActivityLogHelper
+        --
+        - #fetchBukuAnggotaData(anggotaId)
+        + getProfil(req, res)
+        + editProfil(req, res)
+        + getDaftarAnggota(req, res)
+        + getDetailAnggota(req, res)
+        + editAnggota(req, res)
+        + regenerateAktivasiToken(req, res)
+        + nonaktifkanAnggota(req, res)
+        + getBukuAnggotaSaya(req, res)
+        + getBukuAnggotaById(req, res)
+    }
+
+    class MigrasiController <<controller>> {
+        - #excelTemplate : excelTemplate
+        - #activityLogHelper : ActivityLogHelper
+        --
+        - #getFileBuffer(fileOrArray)
+        - #loadDbSets()
+        - #findAnggotaIdByNipNik(nipNik, tx)
+        - #findPinjamanIdByNomor(nomor, tx)
+        - #validateImportFiles(files)
+        + tambahAnggotaLama(req, res)
+        + downloadTemplateExcel(req, res)
+        + validateImportExcel(req, res)
+        + confirmImportExcel(req, res)
+        + tambahSimpananHistoris(req, res)
+        + tambahPinjamanHistoris(req, res)
+        + tambahAngsuranHistoris(req, res)
+        + tambahPencairanHistoris(req, res)
+    }
+
+    class SimpananController <<controller>> {
+        - #activityLogHelper : ActivityLogHelper
+        --
+        - #enrichKeterangan(record)
+        + getSimpanan(req, res)
+        + getMonitoring(req, res)
+        + bulkUpdateSimpananWajib(req, res)
+        + bayarSimpananWajib(req, res)
+        + bayarSimpananWajibBulanIni(req, res)
+        + getRiwayat(req, res)
+    }
+
+    class PembayaranController <<controller>> {
+        - #midtransAdapter : MidtransAdapter
+        - #pembayaranHelper : PembayaranHelper
+        --
+        + processPaymentStatus(notification)
+        + handleNotification(req, res)
+        + getStatus(req, res)
+        + syncStatus(req, res)
+    }
+
+    class PinjamanController <<controller>> {
+        - #emailAdapter : EmailAdapter
+        - #activityLogHelper : ActivityLogHelper
+        --
+        - #hitungKalkulasiPerpanjanganAktual(pinjaman, tx)
+        - #formatPreview(calc)
+        - #parseTanggalBergabung(rawDate)
+        + ajukanPinjaman(req, res)
+        + getPinjaman(req, res)
+        + getDetail(req, res)
+        + getPreviewPencairan(req, res)
+        + getDaftarPinjaman(req, res)
+        + reviewPinjaman(req, res)
+        + approvePinjaman(req, res)
+        + rejectPinjaman(req, res)
+        + cairkanPinjaman(req, res)
+        + getPinjamanMenunggu(req, res)
+        + batalkanPinjaman(req, res)
+        + pelunasanDipercepat(req, res)
+        + getRiwayatApproval(req, res)
+    }
+
+    class AngsuranController <<controller>> {
+        - #emailAdapter : EmailAdapter
+        - #activityLogHelper : ActivityLogHelper
+        --
+        - #normalizePaymentType(paymentType, defaultType)
+        + getJadwal(req, res)
+        + bayarAngsuran(req, res)
+        + getRiwayat(req, res)
+        + getMonitoring(req, res)
+        + catatPembayaranManual(req, res)
+        + bulkUpdateAngsuran(req, res)
+    }
+
+    class PengunduranDiriController <<controller>> {
+        - #emailAdapter : EmailAdapter
+        - #activityLogHelper : ActivityLogHelper
+        --
+        - #checkKewajibanAnggota(anggotaId)
+        - #calculateHakPengembalian(anggotaId)
+        - #resolveTahap(pengajuan)
+        + ajukan(req, res)
+        + getStatus(req, res)
+        + getDaftar(req, res)
+        + getDetail(req, res)
+        + approve(req, res)
+        + uploadBuktiTransfer(req, res)
+        + reject(req, res)
+    }
+
+    class DashboardController <<controller>> {
+        - #buildAnggotaDashboard(userId)
+        - #buildBendaharaDashboard()
+        - #buildKetuaDashboard(ketuaUserId)
+        - #buildAdminDashboard()
+        + getDashboard(req, res)
+    }
+
+    class LaporanController <<controller>> {
+        - #parseTahun(tahunParam)
+        + laporanAnggota(req, res)
+        + laporanAnggotaKeluar(req, res)
+        + laporanSimpanan(req, res)
+        + laporanPinjaman(req, res)
+        + laporanAngsuran(req, res)
+    }
+
+    class PengaturanController <<controller>> {
+        - #activityLogHelper : ActivityLogHelper
+        --
+        + getPengaturan(req, res)
+        + getPengumuman(req, res)
+        + updatePengumuman(req, res)
+        + updatePengaturan(req, res)
+    }
+
+    class NotifikasiController <<controller>> {
+        + getNotifikasi(req, res)
+        + markAsRead(req, res)
+        + markAllAsRead(req, res)
+    }
+
+    class AdminController <<controller>> {
+        - #tokenHelper : TokenHelper
+        - #passwordHelper : PasswordHelper
+        - #activityLogHelper : ActivityLogHelper
+        --
+        - #getRoleId(roleName)
+        - #listByRole(req, res, cfg)
+        - #createByRole(req, res, cfg)
+        - #updateByRole(req, res, cfg)
+        - #resetPasswordByRole(req, res, cfg)
+        - #toggleStatusByRole(req, res, cfg)
+        + getStats(req, res)
+        + getDaftarAnggota(req, res)
+        + getDetailAnggota(req, res)
+        + regenerateAktivasiAnggota(req, res)
+        + toggleStatusAnggota(req, res)
+        + resetPasswordAnggota(req, res)
+        + getDaftarBendahara(req, res)
+        + createAkunBendahara(req, res)
+        + updateAkunBendahara(req, res)
+        + resetPasswordBendahara(req, res)
+        + toggleStatusBendahara(req, res)
+        + getDaftarKetua(req, res)
+        + createAkunKetua(req, res)
+        + updateAkunKetua(req, res)
+        + resetPasswordKetua(req, res)
+        + toggleStatusKetua(req, res)
+        + getActivityLogs(req, res)
+    }
+
+    BaseController <|-- AuthController
+    BaseController <|-- PendaftaranController
+    BaseController <|-- AnggotaController
+    BaseController <|-- MigrasiController
+    BaseController <|-- SimpananController
+    BaseController <|-- PembayaranController
+    BaseController <|-- PinjamanController
+    BaseController <|-- AngsuranController
+    BaseController <|-- PengunduranDiriController
+    BaseController <|-- DashboardController
+    BaseController <|-- LaporanController
+    BaseController <|-- PengaturanController
+    BaseController <|-- NotifikasiController
+    BaseController <|-- AdminController
 }
 
-class User {
-    - user_id : int {PK}
-    - role_id : int {FK}
-    + email : varchar(100)
-    - password : varchar(255)
-    + nama_lengkap : varchar(150)
-    + no_hp : varchar(20)
-    + foto_profil : varchar(255)
-    + is_active : boolean
-    + email_verified_at : datetime
-    - email_verification_token_hash : varchar(64)
-    + email_verification_expires_at : datetime
-    - reset_password_token_hash : varchar(64)
-    + reset_password_expires_at : datetime
-    + last_login : datetime
-    + created_at : datetime
-    + updated_at : datetime
-    --
-    + register() : User
-    + login() : Token
-    + verifyEmail() : boolean
-    + resendVerification() : boolean
-    + forgotPassword() : boolean
-    + resetPassword() : boolean
-    + getMe() : User
+' ============================================================
+' 2. SUPPORTING HELPERS & ADAPTERS
+' ============================================================
+package "Supporting Helpers & Adapters" {
+    class TokenHelper <<helper>> {
+        + hashToken(token)
+        + generateRandomToken()
+        + generateVerificationExpiresAt()
+        + generateResetExpiresAt()
+        + generateJWT(user)
+        + verifyJWT(token)
+    }
+
+    class PasswordHelper <<helper>> {
+        + hash(plainPassword, rounds = 10)
+        + compare(plainPassword, hashedPassword)
+    }
+
+    class ActivityLogHelper <<helper>> {
+        - #model : ActivityLog
+        + logActivity(payload)
+    }
+
+    class PembayaranHelper <<helper>> {
+        - #emailAdapter : EmailAdapter
+        - #activityLogHelper : ActivityLogHelper
+        + processPaymentStatus(notification)
+    }
+
+    class CronHelper <<helper>> {
+        + generateMonthlySimpananWajib(targetPeriode)
+        + startCronJobs()
+    }
+
+    class EmailAdapter <<adapter>> {
+        - #transporter : nodemailer.Transporter
+        - #getFromAddress()
+        + sendVerificationEmail(email, token)
+        + sendResetPasswordEmail(email, token)
+        + sendNotificationEmail(email, subject, content)
+        + sendTrackingLinkEmail(email, token, nama)
+    }
+
+    class MidtransAdapter <<adapter>> {
+        - #snap : midtrans.Snap
+        - #coreApi : midtrans.CoreApi
+        + createTransaction(orderId, amount, items, customer)
+        + verifyNotification(payload)
+        + getTransactionStatus(orderId)
+    }
 }
 
-class Anggota {
-    - anggota_id : int {PK}
-    - user_id : int {FK}
-    + no_anggota : varchar(50)
-    + nip_nik : varchar(50)
-    + nama_lengkap : varchar(150)
-    + tempat_lahir : varchar(100)
-    + tanggal_lahir : date
-    + jenis_kelamin : enum('L', 'P')
-    + alamat : text
-    + no_hp : varchar(20)
-    + status_kepegawaian : enum('pns', 'non_pns')
-    + unit_kerja : varchar(150)
-    + jabatan : varchar(100)
-    + pangkat_golongan : varchar(100)
-    + no_rekening : varchar(50)
-    + bank : varchar(100)
-    + status_keanggotaan : enum
-    + tanggal_daftar : date
-    + tanggal_bergabung : date
-    + tanggal_keluar : date
-    + created_at : datetime
-    + updated_at : datetime
-    --
-    + getProfil() : Anggota
-    + editProfil() : Anggota
-    + getDaftarAnggota() : List
-    + getDetailAnggota() : Anggota
-    + tambahAnggotaLama() : Anggota
-    + nonaktifkanAnggota() : boolean
+' ============================================================
+' 3. ENTITY / MODEL CLASSES (15 Sequelize extends Model)
+' ============================================================
+package "Entity / Model Classes (backend/src/models — extends Sequelize.Model)" {
+    class Role <<entity>> {
+        + role_id : int {PK}
+        + nama_role : varchar(50)
+        + deskripsi : varchar(255)
+        + created_at : datetime
+        + updated_at : datetime
+        --
+        + {static} associate(models)
+        + {static} findByName(namaRole, tx)
+    }
+
+    class User <<entity>> {
+        + user_id : int {PK}
+        + role_id : int {FK}
+        + email : varchar(100)
+        - password : varchar(255)
+        + nama_lengkap : varchar(150)
+        + no_hp : varchar(20)
+        + foto_profil : varchar(255)
+        + is_active : boolean
+        + email_verified_at : datetime
+        - email_verification_token_hash : varchar(64)
+        + email_verification_expires_at : datetime
+        - reset_password_token_hash : varchar(64)
+        + reset_password_expires_at : datetime
+        + last_login : datetime
+        / role : virtual
+        / id : virtual
+        / is_email_verified : virtual
+        --
+        + {static} associate(models)
+        + {static} findByEmail(email, tx)
+        + {static} findByEmailWithSecret(email, tx)
+        + {static} findByIdWithDetails(userId, tx)
+        + {static} findByIdWithSecret(userId, tx)
+        + {static} findByVerificationToken(hash, tx)
+        + {static} findByResetToken(hash, tx)
+        + verifyPassword(plainPassword)
+        + isOnboardingCalon(statusAnggota)
+    }
+
+    class Anggota <<entity>> {
+        + anggota_id : int {PK}
+        + user_id : int {FK}
+        + no_anggota : varchar(50)
+        + nip_nik : varchar(50)
+        + nama_lengkap : varchar(150)
+        + tempat_lahir : varchar(100)
+        + tanggal_lahir : date
+        + jenis_kelamin : enum('L', 'P')
+        + alamat : text
+        + no_hp : varchar(20)
+        + status_kepegawaian : enum('pns', 'non_pns')
+        + unit_kerja : varchar(150)
+        + jabatan : varchar(100)
+        + pangkat_golongan : varchar(100)
+        + no_rekening : varchar(50)
+        + bank : varchar(100)
+        + status_keanggotaan : enum
+        + tanggal_daftar : date
+        + tanggal_bergabung : date
+        + tanggal_keluar : date
+        / id : virtual
+        / foto : virtual
+        --
+        + {static} associate(models)
+        + {static} findByNipNik(nipNik, tx)
+        + {static} findByNipNikWithSecret(nipNik, tx)
+        + {static} findByNoAnggota(noAnggota, tx)
+        + {static} findByUserId(userId, tx)
+        + isAktif()
+        + isPns()
+        + getMaxPlafonDanTenor()
+        + generateNoAnggota()
+    }
+
+    class Pendaftaran <<entity>> {
+        + pendaftaran_id : int {PK}
+        + user_id : int {FK}
+        + anggota_id : int {FK}
+        + nip_nik : varchar(50)
+        + nama_lengkap : varchar(150)
+        + jenis_kelamin : enum('L', 'P')
+        + tempat_lahir : varchar(100)
+        + tanggal_lahir : date
+        + alamat : text
+        + no_hp : varchar(20)
+        + unit_kerja : varchar(150)
+        + jabatan : varchar(100)
+        + pangkat_golongan : varchar(100)
+        + status_kepegawaian : enum('pns', 'non_pns')
+        + status_pendaftaran : enum
+        + catatan_verifikasi : text
+        + diverifikasi_oleh : int {FK}
+        + tanggal_verifikasi : datetime
+        + submitted_at : datetime
+        + tracking_token_hash : varchar(64)
+        + tracking_token_expires_at : datetime
+        / id : virtual
+        / status : virtual
+        --
+        + {static} associate(models)
+        + {static} findByAnggotaId(anggotaId, tx)
+        + {static} findByIdWithDetails(id, tx)
+        + {static} findByTrackingTokenHash(hash, tx)
+        + {static} findByIdentifier(identifier, tx)
+        + isMenungguPembayaran()
+        + isMenungguVerifikasi()
+        + markMenungguVerifikasi(tx)
+        + markPerluPerbaikan(catatan, tx)
+        + markDisetujui(verifierId, tx)
+    }
+
+    class Dokumen <<entity>> {
+        + dokumen_id : int {PK}
+        + pendaftaran_id : int {FK}
+        + foto_ktp : varchar(255)
+        + pas_foto : varchar(255)
+        + dokumen_sk_kerja : varchar(255)
+        + dokumen_pendukung : varchar(255)
+        --
+        + {static} associate(models)
+        + {static} findByPendaftaranId(id, tx)
+        + isWajibLengkap()
+    }
+
+    class AktivasiAkun <<entity>> {
+        + aktivasi_id : int {PK}
+        + anggota_id : int {FK}
+        + token_hash : varchar(255)
+        + expires_at : datetime
+        + used_at : datetime
+        + status : enum('aktif', 'digunakan', 'kadaluarsa')
+        --
+        + {static} associate(models)
+        + isExpired()
+        + isAktif()
+        + markDigunakan(tx)
+    }
+
+    class Simpanan <<entity>> {
+        + simpanan_id : int {PK}
+        + anggota_id : int {FK}
+        + jenis : enum('pokok', 'wajib')
+        + jumlah : decimal(15,2)
+        + periode : varchar(7)
+        + due_date : date
+        + status : enum('belum_bayar', 'pending', 'lunas', 'gagal')
+        + tanggal_pembayaran : datetime
+        + keterangan : text
+        / id : virtual
+        --
+        + {static} associate(models)
+        + {static} findPokokByAnggotaAndStatus(id, status, tx)
+        + {static} findWajibByAnggotaAndStatus(id, status, tx)
+        + {static} findWajibByAnggotaAndPeriode(id, periode, tx)
+        + isLunas()
+        + markLunas(paidAt, keterangan, tx)
+    }
+
+    class Transaksi <<entity>> {
+        + transaksi_id : int {PK}
+        + user_id : int {FK}
+        + simpanan_id : int {FK}
+        + tipe : enum('simpanan_pokok', 'simpanan_wajib')
+        + jumlah : decimal(15,2)
+        + midtrans_order_id : varchar(100)
+        + midtrans_transaction_id : varchar(100)
+        + payment_type : varchar(50)
+        + transaction_status : varchar(50)
+        + fraud_status : varchar(50)
+        + status_code : varchar(10)
+        + snap_token : text
+        + redirect_url : text
+        + status : enum
+        + paid_at : datetime
+        + raw_response : text
+        / id : virtual
+        / order_id : virtual
+        --
+        + {static} associate(models)
+        + {static} findByOrderId(orderId, tx)
+        + isFinal()
+        + toPublicJSON(isPengurus)
+    }
+
+    class Pinjaman <<entity>> {
+        + pinjaman_id : int {PK}
+        + anggota_id : int {FK}
+        + nomor_pinjaman : varchar(50)
+        + jenis_pinjaman : enum('pertama', 'berikutnya', 'perpanjangan')
+        + pinjaman_sebelumnya_id : int {FK}
+        + jumlah_pinjaman : decimal(15,2)
+        + sisa_pinjaman_lama : decimal(15,2)
+        + dana_risiko : decimal(15,2)
+        + jumlah_ditransfer : decimal(15,2)
+        + tenor : int
+        + tujuan : text
+        + status : enum
+        + tanggal_pengajuan : datetime
+        + reviewed_by : int {FK}
+        + tanggal_review : datetime
+        + catatan_bendahara : text
+        + approved_by : int {FK}
+        + tanggal_persetujuan : datetime
+        + catatan_ketua : text
+        + rejected_by : int {FK}
+        + catatan_penolakan : text
+        / id : virtual
+        --
+        + {static} associate(models)
+        + canBeCancelled()
+        + canBeReviewed()
+        + canBeApprovedOrRejected()
+        + canBeDisbursed()
+        + isPerpanjangan()
+        + review(reviewerId, opts, tx)
+        + approve(approverId, catatan, tx)
+        + reject(rejectorId, catatan, status, tx)
+        + cancel(userId, catatan, tx)
+        + markSelesai(tx)
+    }
+
+    class Pencairan <<entity>> {
+        + pencairan_id : int {PK}
+        + pinjaman_id : int {FK}
+        + tanggal_pencairan : datetime
+        + jumlah_pencairan : decimal(15,2)
+        + bank_tujuan : varchar(100)
+        + no_rekening_tujuan : varchar(50)
+        + bukti_pencairan : varchar(255)
+        + status : enum('menunggu', 'dicairkan', 'gagal')
+        + dicairkan_oleh : int {FK}
+        + keterangan : text
+        --
+        + {static} associate(models)
+        + isDicairkan()
+    }
+
+    class Angsuran <<entity>> {
+        + angsuran_id : int {PK}
+        + pinjaman_id : int {FK}
+        + anggota_id : int {FK}
+        + angsuran_ke : int
+        + jumlah_pokok : decimal(15,2)
+        + jumlah_jasa : decimal(15,2)
+        + total_angsuran : decimal(15,2)
+        + jumlah_dibayar : decimal(15,2)
+        + jatuh_tempo : date
+        + tanggal_bayar : datetime
+        + status : enum
+        + denda : decimal(15,2)
+        + keterangan : text
+        + metode_pembayaran : enum
+        / id : virtual
+        --
+        + {static} associate(models)
+        + isLunas()
+        + isSebagian()
+        + markLunas(tanggalBayar, keterangan, tx)
+    }
+
+    class PengunduranDiri <<entity>> {
+        + pengunduran_diri_id : int {PK}
+        + anggota_id : int {FK}
+        + alasan : text
+        + status : enum('diajukan', 'ditinjau', 'disetujui', 'ditolak')
+        + tanggal_pengajuan : datetime
+        + tanggal_persetujuan : datetime
+        + disetujui_oleh : int {FK}
+        + catatan : text
+        + bank_pengembalian : varchar(100)
+        + no_rekening_pengembalian : varchar(50)
+        + bukti_transfer : varchar(255)
+        / id : virtual
+        --
+        + {static} associate(models)
+        + canProcess()
+        + approve(processorId, catatan, tx)
+        + reject(processorId, catatan, tx)
+        + setBuktiTransfer(filename, tx)
+    }
+
+    class Notifikasi <<entity>> {
+        + notifikasi_id : int {PK}
+        + user_id : int {FK}
+        + judul : varchar(150)
+        + pesan : text
+        + tipe : varchar(50)
+        + link : varchar(255)
+        + is_read : boolean
+        + read_at : datetime
+        / id : virtual
+        --
+        + {static} associate(models)
+        + markAsRead(tx)
+    }
+
+    class ActivityLog <<entity>> {
+        + activity_log_id : int {PK}
+        + user_id : int {FK}
+        + activity_type : varchar(100)
+        + description : text
+        + reference_type : varchar(100)
+        + reference_id : int
+        + ip_address : varchar(45)
+        + user_agent : text
+        --
+        + {static} associate(models)
+    }
+
+    class SystemSettings <<entity>> {
+        + setting_id : int {PK}
+        + setting_key : varchar(100)
+        + setting_value : text
+        + description : varchar(255)
+        --
+        + {static} findByKey(key, tx)
+        + {static} getNumericValue(key, defaultValue, tx)
+    }
+
+    ' ===== Entity Associations & Multiplicity (sesuai static associate) =====
+    Role "1" -- "0..*" User : memiliki >
+    User "0..1" -- "0..1" Anggota : dimiliki >
+    User "1" -- "0..*" Pendaftaran : membuat >
+    User "0..1" -- "0..*" Pendaftaran : memverifikasi >
+    Anggota "1" -- "0..1" Pendaftaran : mendaftar melalui >
+    Pendaftaran "1" *-- "0..1" Dokumen : memiliki >
+    Anggota "1" -- "0..*" AktivasiAkun : diaktivasi dengan >
+    Anggota "1" -- "0..*" Simpanan : menyimpan >
+    Anggota "1" -- "0..*" Pinjaman : mengajukan >
+    Anggota "1" -- "0..*" Angsuran : membayar >
+    Anggota "1" -- "0..*" PengunduranDiri : mengajukan >
+    Simpanan "0..1" -- "0..*" Transaksi : dibayar via >
+    User "1" -- "0..*" Transaksi : melakukan >
+    Pinjaman "0..1" -- "0..*" Pinjaman : diperpanjang menjadi >
+    Pinjaman "1" -- "0..1" Pencairan : dicairkan melalui >
+    Pinjaman "1" *-- "0..*" Angsuran : memiliki jadwal >
+    User "0..1" -- "0..*" Pinjaman : mereview/menyetujui/menolak >
+    User "0..1" -- "0..*" Pencairan : mencairkan >
+    User "0..1" -- "0..*" PengunduranDiri : memproses >
+    User "1" -- "0..*" Notifikasi : menerima >
+    User "0..1" -- "0..*" ActivityLog : mencatat >
 }
 
-class Pendaftaran {
-    - pendaftaran_id : int {PK}
-    - user_id : int {FK}
-    - anggota_id : int {FK}
-    + nip_nik : varchar(50)
-    + nama_lengkap : varchar(150)
-    + jenis_kelamin : enum('L', 'P')
-    + tempat_lahir : varchar(100)
-    + tanggal_lahir : date
-    + alamat : text
-    + no_hp : varchar(20)
-    + unit_kerja : varchar(150)
-    + jabatan : varchar(100)
-    + pangkat_golongan : varchar(100)
-    + status_kepegawaian : enum('pns', 'non_pns')
-    + status_pendaftaran : enum
-    + catatan_verifikasi : text
-    - diverifikasi_oleh : int {FK}
-    + tanggal_verifikasi : datetime
-    + submitted_at : datetime
-    - tracking_token_hash : varchar(64)
-    + tracking_token_expires_at : datetime
-    + created_at : datetime
-    + updated_at : datetime
-    --
-    + getStatus() : Pendaftaran
-    + submitForm() : Pendaftaran
-    + uploadDokumen() : Dokumen
-    + bayarSimpananPokok() : string
-    + getCalonAnggota() : List
-    + getDetailCalonAnggota() : Pendaftaran
-    + mintaPerbaikan() : boolean
-    + approve() : boolean
-}
+' ============================================================
+' 4. DEPENDENCIES ANTAR KELOMPOK
+' ============================================================
+AuthController ..> TokenHelper
+AuthController ..> PasswordHelper
+AuthController ..> EmailAdapter
+AuthController ..> ActivityLogHelper
 
-class Dokumen {
-    - dokumen_id : int {PK}
-    - pendaftaran_id : int {FK}
-    {field} + foto_ktp : varchar(255)
-    {field} + pas_foto : varchar(255)
-    + tanda_tangan : longtext
-    {field} + dokumen_sk_kerja : varchar(255)
-    {field} + dokumen_pendukung : varchar(255)
-    + created_at : datetime
-    + updated_at : datetime
-}
+PendaftaranController ..> MidtransAdapter
+PendaftaranController ..> EmailAdapter
+PendaftaranController ..> TokenHelper
+PendaftaranController ..> PembayaranHelper
+PendaftaranController ..> ActivityLogHelper
 
-class AktivasiAkun {
-    - aktivasi_id : int {PK}
-    - anggota_id : int {FK}
-    - token_hash : varchar(255)
-    + expires_at : datetime
-    + used_at : datetime
-    + status : enum('aktif', 'digunakan', 'kadaluarsa')
-    + created_at : datetime
-    + updated_at : datetime
-    --
-    + regenerateAktivasiToken() : string
-    + aktivasiAkun() : User
-}
+PembayaranController ..> MidtransAdapter
+PembayaranController ..> PembayaranHelper
 
-class Simpanan {
-    - simpanan_id : int {PK}
-    - anggota_id : int {FK}
-    + jenis : enum('pokok', 'wajib')
-    + jumlah : decimal(15,2)
-    + periode : varchar(7)
-    + due_date : date
-    + status : enum('belum_bayar', 'pending', 'lunas', 'gagal')
-    + tanggal_pembayaran : datetime
-    + keterangan : text
-    + created_at : datetime
-    + updated_at : datetime
-    --
-    + getSimpanan() : List
-    + getMonitoring() : List
-    + bulkUpdateSimpananWajib() : int
-    + getRiwayat() : List
-}
+PembayaranHelper ..> EmailAdapter
+PembayaranHelper ..> ActivityLogHelper
 
-class Transaksi {
-    - transaksi_id : int {PK}
-    - user_id : int {FK}
-    - simpanan_id : int {FK}
-    + tipe : enum('simpanan_pokok')
-    + jumlah : decimal(15,2)
-    + midtrans_order_id : varchar(100)
-    + midtrans_transaction_id : varchar(100)
-    + payment_type : varchar(50)
-    + transaction_status : varchar(50)
-    + fraud_status : varchar(50)
-    + status_code : varchar(10)
-    + snap_token : text
-    + redirect_url : text
-    + status : enum('pending', 'settlement', 'expire', 'cancel', 'deny', 'failure')
-    + paid_at : datetime
-    + raw_response : text
-    + created_at : datetime
-    + updated_at : datetime
-    --
-    + handleNotification() : boolean
-    + getStatus() : Transaksi
-    + syncStatus() : Transaksi
-}
+AnggotaController ..> TokenHelper
+AnggotaController ..> PasswordHelper
+AnggotaController ..> ActivityLogHelper
 
-class Pinjaman {
-    - pinjaman_id : int {PK}
-    - anggota_id : int {FK}
-    + nomor_pinjaman : varchar(50)
-    + jenis_pinjaman : enum('pertama', 'berikutnya', 'perpanjangan')
-    - pinjaman_sebelumnya_id : int {FK}
-    + jumlah_pinjaman : decimal(15,2)
-    + sisa_pinjaman_lama : decimal(15,2)
-    + dana_risiko : decimal(15,2)
-    + jumlah_ditransfer : decimal(15,2)
-    + tenor : int
-    + tujuan : text
-    + status : enum
-    + tanggal_pengajuan : datetime
-    - reviewed_by : int {FK}
-    + tanggal_review : datetime
-    + catatan_bendahara : text
-    - approved_by : int {FK}
-    + tanggal_persetujuan : datetime
-    + catatan_ketua : text
-    + tanda_tangan_pemohon : longtext
-    + tanda_tangan_ketua : longtext
-    - rejected_by : int {FK}
-    + catatan_penolakan : text
-    + created_at : datetime
-    + updated_at : datetime
-    --
-    + ajukanPinjaman() : Pinjaman
-    + getPinjaman() : List
-    + getDetail() : Pinjaman
-    + reviewPinjaman() : boolean
-    + approvePinjaman() : boolean
-    + rejectPinjaman() : boolean
-    + cairkanPinjaman() : Pencairan
-}
+AdminController ..> TokenHelper
+AdminController ..> PasswordHelper
+AdminController ..> ActivityLogHelper
 
-class Pencairan {
-    - pencairan_id : int {PK}
-    - pinjaman_id : int {FK}
-    + tanggal_pencairan : datetime
-    {field} + jumlah_pencairan : decimal(15,2)
-    {field} + bank_tujuan : varchar(100)
-    {field} + no_rekening_tujuan : varchar(50)
-    {field} + bukti_pencairan : varchar(255)
-    {field} + status : enum('menunggu', 'dicairkan', 'gagal')
-    - dicairkan_oleh : int {FK}
-    + keterangan : text
-    + created_at : datetime
-    + updated_at : datetime
-}
+MigrasiController ..> ActivityLogHelper
+SimpananController ..> ActivityLogHelper
+PengaturanController ..> ActivityLogHelper
 
-class Angsuran {
-    - angsuran_id : int {PK}
-    - pinjaman_id : int {FK}
-    - anggota_id : int {FK}
-    + angsuran_ke : int
-    + jumlah_pokok : decimal(15,2)
-    + jumlah_jasa : decimal(15,2)
-    + total_angsuran : decimal(15,2)
-    + jumlah_dibayar : decimal(15,2)
-    + jatuh_tempo : date
-    + tanggal_bayar : datetime
-    + status : enum('belum_bayar', 'pending', 'sebagian', 'lunas', 'terlambat')
-    + denda : decimal(15,2)
-    + metode_pembayaran : enum('potongan_gaji', 'setoran_tunai', 'transfer_manual')
-    + keterangan : text
-    + created_at : datetime
-    + updated_at : datetime
-    --
-    + getJadwal() : List
-    + getRiwayat() : List
-    + getMonitoring() : List
-    + catatPembayaranManual() : boolean
-    + bulkUpdateAngsuran() : int
-}
+PinjamanController ..> EmailAdapter
+PinjamanController ..> ActivityLogHelper
+AngsuranController ..> EmailAdapter
+AngsuranController ..> ActivityLogHelper
+PengunduranDiriController ..> EmailAdapter
+PengunduranDiriController ..> ActivityLogHelper
 
-class PengunduranDiri {
-    - pengunduran_diri_id : int {PK}
-    - anggota_id : int {FK}
-    + alasan : text
-    + status : enum('diajukan', 'ditinjau', 'disetujui', 'ditolak')
-    + tanggal_pengajuan : datetime
-    + tanggal_persetujuan : datetime
-    - disetujui_oleh : int {FK}
-    + catatan : text
-    + tanda_tangan : text
-    + bank_pengembalian : varchar(100)
-    + no_rekening_pengembalian : varchar(50)
-    + bukti_transfer : varchar(255)
-    + created_at : datetime
-    + updated_at : datetime
-    --
-    + ajukan() : PengunduranDiri
-    + getStatus() : PengunduranDiri
-    + getDaftar() : List
-    + getDetail() : PengunduranDiri
-    + approve() : boolean
-    + reject() : boolean
-    + uploadBuktiTransfer() : boolean
-}
-
-class Notifikasi {
-    - notifikasi_id : int {PK}
-    - user_id : int {FK}
-    + judul : varchar(150)
-    + pesan : text
-    + tipe : varchar(50)
-    + link : varchar(255)
-    + is_read : boolean
-    + read_at : datetime
-    + created_at : datetime
-    + updated_at : datetime
-    --
-    + getNotifikasi() : List
-    + markAsRead() : boolean
-    + markAllAsRead() : boolean
-}
-
-class ActivityLog {
-    - activity_log_id : int {PK}
-    - user_id : int {FK}
-    {field} + activity_type : varchar(100)
-    + description : text
-    {field} + reference_type : varchar(100)
-    + reference_id : int
-    {field} + ip_address : varchar(45)
-    + user_agent : text
-    + created_at : datetime
-    + updated_at : datetime
-}
-
-class SystemSettings {
-    - setting_id : int {PK}
-    + setting_key : varchar(100)
-    + setting_value : text
-    + description : varchar(255)
-    + created_at : datetime
-    + updated_at : datetime
-    --
-    + getPengaturan() : List
-    + updatePengaturan() : boolean
-}
-
-' ===== Relasi dan Kardinalitas =====
-Role "1" -- "0..*" User : memiliki >
-User "0..1" -- "0..1" Anggota : dimiliki >
-User "1" -- "0..*" Pendaftaran : membuat >
-User "0..1" -- "0..*" Pendaftaran : memverifikasi >
-User "1" -- "0..*" Notifikasi : menerima >
-User "0..1" -- "0..*" ActivityLog : mencatat >
-User "1" -- "0..*" Transaksi : melakukan >
-
-Anggota "1" -- "1" Pendaftaran : mendaftar melalui >
-Pendaftaran "1" *-- "0..1" Dokumen : memiliki >
-Anggota "1" -- "0..*" AktivasiAkun : diaktivasi dengan >
-Anggota "1" -- "0..*" Simpanan : menyimpan >
-Anggota "1" -- "0..*" Pinjaman : mengajukan >
-Anggota "1" -- "0..*" Angsuran : membayar >
-Anggota "1" -- "0..*" PengunduranDiri : mengajukan >
-
-Simpanan "1" -- "0..*" Transaksi : dibayar via Midtrans >
-
-Pinjaman "0..1" -- "0..*" Pinjaman : diperpanjang menjadi >
-Pinjaman "1" -- "0..1" Pencairan : dicairkan melalui >
-Pinjaman "1" *-- "0..*" Angsuran : memiliki jadwal >
-User "0..1" -- "0..*" Pinjaman : mereview / menyetujui / menolak >
-User "0..1" -- "0..*" Pencairan : mencairkan >
-User "0..1" -- "0..*" PengunduranDiri : memproses >
+note bottom of User
+  Seluruh 15 Entity mewarisi Sequelize.Model
+  (init() + static associate()).
+  Tanda (-) pada User menandakan atribut yang
+  disembunyikan oleh defaultScope Sequelize.
+  Tanda (/) menandakan DataTypes.VIRTUAL getter.
+end note
 
 @enduml

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   dashboardService,
@@ -148,6 +148,33 @@ const BENDAHARA_QUICK_ACTIONS: QuickActionItem[] = [
     icon: <HiOutlineUserAdd size={22} />,
     toneBg: '#FEF3C7',
     toneColor: '#B45309',
+  },
+  {
+    label: 'Lihat Laporan',
+    description: 'Rekap anggota, simpanan, pinjaman & angsuran',
+    to: '/laporan',
+    icon: <HiOutlineChartBar size={22} />,
+    toneBg: '#DBEAFE',
+    toneColor: '#1D4ED8',
+  },
+];
+
+const KETUA_QUICK_ACTIONS: QuickActionItem[] = [
+  {
+    label: 'Approval Pinjaman',
+    description: 'Tinjau dan putuskan pengajuan pinjaman anggota',
+    to: '/pinjaman/approval',
+    icon: <HiOutlineClipboardCheck size={22} />,
+    toneBg: '#FEF3C7',
+    toneColor: '#B45309',
+  },
+  {
+    label: 'Monitoring Angsuran',
+    description: 'Pantau ketepatan pembayaran & tunggakan angsuran',
+    to: '/angsuran/monitoring',
+    icon: <HiOutlineCalendar size={22} />,
+    toneBg: '#DCFCE7',
+    toneColor: '#065F46',
   },
   {
     label: 'Lihat Laporan',
@@ -432,6 +459,54 @@ const DashboardPage = () => {
         );
         setBendaharaActivities(mergedActivities.slice(0, 5));
       }
+
+      // Untuk Ketua: muat juga daftar angsuran jatuh tempo / menunggak
+      if (user?.role === 'ketua') {
+        try {
+          const angsRes = await angsuranService.getMonitoring({ limit: 100 });
+          const angList: any[] = angsRes.data?.angsuran || [];
+          const todayStart = new Date();
+          todayStart.setHours(0, 0, 0, 0);
+          const sevenDaysLater = new Date(todayStart);
+          sevenDaysLater.setDate(sevenDaysLater.getDate() + 7);
+
+          const dueRows: DueInstallmentItem[] = angList
+            .filter((a) => {
+              if (a.status === 'lunas') return false;
+              if (a.status === 'terlambat') return true;
+              if (!a.jatuh_tempo) return false;
+              const jt = new Date(a.jatuh_tempo);
+              jt.setHours(0, 0, 0, 0);
+              return jt <= sevenDaysLater;
+            })
+            .sort((a, b) => {
+              const tA = a.jatuh_tempo ? new Date(a.jatuh_tempo).getTime() : Number.MAX_SAFE_INTEGER;
+              const tB = b.jatuh_tempo ? new Date(b.jatuh_tempo).getTime() : Number.MAX_SAFE_INTEGER;
+              return tA - tB;
+            })
+            .slice(0, 6)
+            .map((a) => {
+              const jt = a.jatuh_tempo ? new Date(a.jatuh_tempo) : null;
+              if (jt) jt.setHours(0, 0, 0, 0);
+              const isOverdue = a.status === 'terlambat' || Boolean(jt && jt < todayStart);
+              const sisa = Math.max(
+                0,
+                Number(a.total_angsuran || 0) - Number(a.jumlah_dibayar || 0)
+              );
+              return {
+                id: a.angsuran_id || a.id,
+                namaAnggota: a.anggota_angsuran?.nama_lengkap || a.anggota?.nama_lengkap || 'Anggota',
+                nominal: sisa > 0 ? sisa : Number(a.total_angsuran || 0),
+                jatuhTempo: a.jatuh_tempo,
+                isOverdue,
+              };
+            });
+
+          setDueInstallments(dueRows);
+        } catch {
+          setDueInstallments([]);
+        }
+      }
     } catch (err) {
       setError(true);
       toast.error('Gagal memuat dashboard');
@@ -493,7 +568,7 @@ const DashboardPage = () => {
     }
   };
 
-  if (loading && user?.role !== 'anggota' && user?.role !== 'bendahara') {
+  if (loading && user?.role !== 'anggota' && user?.role !== 'bendahara' && user?.role !== 'ketua') {
     return <div className="loading-page"><div className="spinner"></div><p>Memuat dashboard...</p></div>;
   }
 
@@ -795,158 +870,196 @@ const DashboardPage = () => {
 
   // Dashboard Ketua
   if (user?.role === 'ketua') {
-    const statusBadge = (status: string) => {
-      const map: Record<string, { cls: string; label: string }> = {
-        diajukan: { cls: 'badge-info', label: 'Diajukan' },
-        ditinjau: { cls: 'badge-warning', label: 'Ditinjau' },
-        disetujui_ketua: { cls: 'badge-info', label: 'Disetujui Ketua' },
-        ditolak_bendahara: { cls: 'badge-danger', label: 'Ditolak Bendahara' },
-        ditolak_ketua: { cls: 'badge-danger', label: 'Ditolak Ketua' },
-        dicairkan: { cls: 'badge-success', label: 'Dicairkan' },
-        selesai: { cls: 'badge-secondary', label: 'Selesai' }
-      };
-      const item = map[status] || { cls: 'badge-secondary', label: status ? status.replace(/_/g, ' ') : '-' };
-      return <span className={`badge ${item.cls}`}>{item.label}</span>;
-    };
+    const todayLabel = new Date().toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    if (error && !loading) {
+      return (
+        <div className="card dashboard-error-card" role="alert">
+          <div className="dashboard-error-icon" aria-hidden="true">
+            <HiOutlineExclamationCircle size={32} />
+          </div>
+          <h2 className="dashboard-error-title">Gagal memuat data</h2>
+          <p className="dashboard-error-desc">
+            Terjadi gangguan saat mengambil ringkasan dashboard Ketua. Silakan coba lagi.
+          </p>
+          <button
+            type="button"
+            onClick={fetchDashboard}
+            className="btn btn-primary"
+            style={{ minHeight: 44, padding: '0 24px' }}
+          >
+            <HiOutlineRefresh size={18} /> Coba Lagi
+          </button>
+        </div>
+      );
+    }
+
+    const pendingApprovalPreview = (data?.pinjamanMenungguApproval || []).slice(0, 5);
+    const totalPinjamanAktifVal = Number(data?.totalPinjamanAktif || 0);
 
     return (
-      <div>
-        <div className="page-header">
+      <div className="anggota-dashboard">
+        <div className="page-header dashboard-greeting-header">
           <h1 className="page-title">Dashboard Ketua</h1>
-          <p className="page-subtitle">Ringkasan aktivitas koperasi, persetujuan pengajuan pinjaman, dan riwayat persetujuan Anda.</p>
+          <p className="page-subtitle">
+            Ringkasan eksekutif koperasi, antrean persetujuan pinjaman, dan pemantauan angsuran KPRI FT UNAND.
+          </p>
         </div>
 
-        <div className="grid grid-3" style={{ marginBottom: 32, rowGap: 20 }}>
-          <div className="stat-card hover-card" onClick={() => navigate('/pinjaman/approval')}>
-            <div className="stat-icon" style={{ background: 'var(--warning-light)', color: 'var(--warning)' }}><HiOutlineClipboardCheck /></div>
-            <div className="stat-value">{data?.totalMenunggu || 0}</div>
-            <div className="stat-label">Menunggu Persetujuan</div>
+        {/* KELOMPOK 1: PERLU TINDAKAN */}
+        <section aria-label="Perlu Tindakan">
+          <h2 className="dashboard-section-title" style={{ margin: 0 }}>Perlu Tindakan</h2>
+          <p className="bendahara-section-subtitle">
+            Antrean persetujuan dan pemantauan prioritas Ketua
+          </p>
+          <div className="grid grid-2" style={{ gap: 16 }}>
+            <ActionCard
+              loading={loading}
+              icon={<HiOutlineClipboardCheck size={22} />}
+              label="Pinjaman Menunggu Persetujuan"
+              count={Number(data?.totalMenunggu || 0)}
+              to="/pinjaman/approval"
+            />
+            <ActionCard
+              loading={loading}
+              icon={<HiOutlineArrowCircleRight size={22} />}
+              label="Pengunduran Diri Menunggu"
+              count={Number(data?.pengunduranDiriMenunggu || 0)}
+              to="/pengunduran-diri/daftar"
+            />
           </div>
-          <div className="stat-card">
-            <div className="stat-icon" style={{ background: 'var(--success-light)', color: 'var(--success)' }}><HiOutlineCash /></div>
-            <div className="stat-value">{data?.totalDisetujuiBulanIni || 0}</div>
-            <div className="stat-label">Disetujui Bulan Ini</div>
-          </div>
-          <div className="stat-card hover-card" onClick={() => navigate('/laporan')}>
-            <div className="stat-icon" style={{ background: 'var(--success-light)', color: 'var(--success)' }}><HiOutlineUserGroup /></div>
-            <div className="stat-value">{data?.totalAnggotaAktif || 0}</div>
-            <div className="stat-label">Anggota Aktif</div>
-          </div>
-          <div className="stat-card hover-card" onClick={() => navigate('/laporan')}>
-            <div className="stat-icon" style={{ background: 'var(--info-light)', color: 'var(--info)' }}><HiOutlineCash /></div>
-            <div className="stat-value">{formatRupiah(data?.totalSimpananMasuk)}</div>
-            <div className="stat-label">Total Simpanan Masuk</div>
-          </div>
-          <div className="stat-card hover-card" onClick={() => navigate('/laporan')}>
-            <div className="stat-icon" style={{ background: 'var(--info-light)', color: 'var(--info)' }}><HiOutlineCreditCard /></div>
-            <div className="stat-value">{formatRupiah(data?.totalPinjamanAktif)}</div>
-            <div className="stat-label">Total Pinjaman Aktif</div>
-          </div>
-          <div className="stat-card hover-card" onClick={() => navigate('/pengunduran-diri/daftar')}>
-            <div className="stat-icon" style={{ background: 'var(--warning-light)', color: 'var(--warning)' }}><HiOutlineArrowRight /></div>
-            <div className="stat-value">{data?.pengunduranDiriMenunggu || 0}</div>
-            <div className="stat-label">Pengunduran Diri Menunggu</div>
-          </div>
-        </div>
+        </section>
 
-        {/* SECTION 1: MENUNGGU PERSETUJUAN */}
-        <div className="card" style={{ marginBottom: 28 }}>
-          <div className="card-header flex justify-between items-center">
-            <h3 className="card-title">Pinjaman Menunggu Persetujuan</h3>
-            <span className="badge badge-warning">{data?.pinjamanMenungguApproval?.length || 0} Pengajuan</span>
+        {/* KELOMPOK 2: RINGKASAN KOPERASI */}
+        <section aria-label="Ringkasan Koperasi">
+          <h2 className="dashboard-section-title" style={{ margin: 0 }}>Ringkasan Koperasi</h2>
+          <p className="bendahara-section-subtitle">
+            Gambaran keanggotaan dan kinerja keuangan per {todayLabel}
+          </p>
+          <div className="dashboard-stat-grid">
+            <StatCard
+              loading={loading}
+              tone="emerald"
+              icon={<HiOutlineClipboardCheck size={22} />}
+              label="Disetujui Bulan Ini"
+              value={`${Number(data?.totalDisetujuiBulanIni || 0)} Pinjaman`}
+              subtitle="Persetujuan Anda bulan ini"
+              to="/pinjaman/approval"
+            />
+            <StatCard
+              loading={loading}
+              tone="emerald"
+              icon={<HiOutlineUserGroup size={22} />}
+              label="Anggota Aktif"
+              value={Number(data?.totalAnggotaAktif || 0)}
+              subtitle={`per ${todayLabel}`}
+              to="/laporan"
+            />
+            <StatCard
+              loading={loading}
+              tone="blue"
+              icon={<HiOutlineCash size={22} />}
+              label="Total Simpanan Masuk"
+              value={formatRupiah(Number(data?.totalSimpananMasuk || 0))}
+              subtitle={`per ${todayLabel}`}
+              to="/laporan"
+            />
+            <StatCard
+              loading={loading}
+              tone={totalPinjamanAktifVal > 0 ? 'teal' : 'neutral'}
+              icon={<HiOutlineCreditCard size={22} />}
+              label="Total Pinjaman Aktif"
+              value={formatRupiah(totalPinjamanAktifVal)}
+              subtitle={totalPinjamanAktifVal > 0 ? 'Pinjaman sedang berjalan' : 'Belum ada pinjaman aktif'}
+              to="/laporan"
+            />
           </div>
-          <div className="table-container">
-            <table>
-              <thead>
-                <tr>
-                  <th>No. Pinjaman</th>
-                  <th>Nama Anggota</th>
-                  <th>Jumlah</th>
-                  <th>Tenor</th>
-                  <th>Tanggal Pengajuan</th>
-                  <th>Aksi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {!data?.pinjamanMenungguApproval || data.pinjamanMenungguApproval.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="text-center text-muted" style={{ padding: 28 }}>
-                      Tidak ada pinjaman yang menunggu persetujuan saat ini
-                    </td>
-                  </tr>
-                ) : (
-                  data.pinjamanMenungguApproval.map((p) => (
-                    <tr key={p.pinjaman_id || p.id}>
-                      <td style={{ fontWeight: 500 }}>{p.nomor_pinjaman}</td>
-                      <td>{p.anggota?.nama_lengkap || '-'}</td>
-                      <td style={{ fontWeight: 600 }}>{formatRupiah(p.jumlah_pinjaman)}</td>
-                      <td>{p.tenor || p.lama_angsuran} bulan</td>
-                      <td>{p.tanggal_pengajuan ? new Date(p.tanggal_pengajuan).toLocaleDateString('id-ID') : '-'}</td>
-                      <td>
-                        <button 
-                          onClick={() => navigate(`/pinjaman/approval/${p.pinjaman_id || p.id}`)} 
-                          className="btn btn-primary btn-sm flex items-center gap-4"
-                        >
-                          Review & Setujui
-                        </button>
-                      </td>
+        </section>
+
+        {/* AKSI CEPAT KETUA */}
+        <QuickActions actions={KETUA_QUICK_ACTIONS} />
+
+        {/* ANTREAN PERSETUJUAN RINGKAS & ANGSURAN JATUH TEMPO */}
+        <div className="bendahara-main-grid">
+          <section className="card" aria-label="Antrean Persetujuan Pinjaman">
+            <div className="dashboard-card-header">
+              <div>
+                <h2 className="dashboard-section-title" style={{ margin: 0 }}>
+                  Antrean Persetujuan Pinjaman
+                </h2>
+                <p className="dashboard-card-subtitle">
+                  Pengajuan yang telah diverifikasi Bendahara
+                </p>
+              </div>
+              <Link to="/pinjaman/approval" className="dashboard-view-all-link">
+                Lihat Semua <HiOutlineArrowRight size={16} aria-hidden="true" />
+              </Link>
+            </div>
+
+            {loading ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="skeleton" style={{ height: 48, borderRadius: 8 }} />
+                ))}
+              </div>
+            ) : pendingApprovalPreview.length === 0 ? (
+              <div className="dashboard-empty-state" style={{ padding: '24px 12px' }}>
+                <div className="dashboard-empty-icon" aria-hidden="true">
+                  <HiOutlineClipboardCheck size={28} />
+                </div>
+                <p className="dashboard-empty-title">Tidak ada pinjaman menunggu</p>
+                <p className="dashboard-empty-desc" style={{ marginBottom: 0 }}>
+                  Semua pengajuan pinjaman yang diteruskan Bendahara sudah Anda proses.
+                </p>
+              </div>
+            ) : (
+              <div className="table-container">
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr>
+                      <th>Anggota</th>
+                      <th style={{ textAlign: 'right' }}>Jumlah</th>
+                      <th style={{ textAlign: 'center' }}>Aksi</th>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                  </thead>
+                  <tbody>
+                    {pendingApprovalPreview.map((p) => (
+                      <tr key={p.pinjaman_id || p.id}>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{p.anggota?.nama_lengkap || '-'}</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                            {p.nomor_pinjaman} · {p.tenor || p.lama_angsuran} bln
+                          </div>
+                        </td>
+                        <td className="trx-amount" style={{ textAlign: 'right', color: 'var(--text-primary)' }}>
+                          {formatRupiah(p.jumlah_pinjaman)}
+                        </td>
+                        <td style={{ textAlign: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/pinjaman/approval/${p.pinjaman_id || p.id}`)}
+                            className="btn btn-primary btn-sm"
+                          >
+                            Tinjau
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
 
-        {/* SECTION 2: RIWAYAT PERSETUJUAN PINJAMAN */}
-        <div className="card">
-          <div className="card-header flex justify-between items-center">
-            <h3 className="card-title">Riwayat Persetujuan Pinjaman</h3>
-            <span className="badge badge-info">{data?.riwayatApproval?.length || 0} Total Disetujui</span>
-          </div>
-          <div className="table-container">
-            <table>
-              <thead>
-                <tr>
-                  <th>No. Pinjaman</th>
-                  <th>Nama Anggota</th>
-                  <th>Jumlah Pinjaman</th>
-                  <th>Tenor</th>
-                  <th>Status</th>
-                  <th>Tanggal Persetujuan</th>
-                  <th>Aksi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {!data?.riwayatApproval || data.riwayatApproval.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="text-center text-muted" style={{ padding: 28 }}>
-                      Belum ada riwayat persetujuan pinjaman
-                    </td>
-                  </tr>
-                ) : (
-                  data.riwayatApproval.map((p) => (
-                    <tr key={p.pinjaman_id || p.id}>
-                      <td style={{ fontWeight: 500 }}>{p.nomor_pinjaman}</td>
-                      <td>{p.anggota?.nama_lengkap || '-'}</td>
-                      <td style={{ fontWeight: 600 }}>{formatRupiah(p.jumlah_pinjaman)}</td>
-                      <td>{p.tenor || p.lama_angsuran} bulan</td>
-                      <td>{statusBadge(p.status)}</td>
-                      <td>{p.tanggal_persetujuan ? new Date(p.tanggal_persetujuan).toLocaleDateString('id-ID') : '-'}</td>
-                      <td>
-                        <button 
-                          onClick={() => navigate(`/pinjaman/${p.pinjaman_id || p.id}`)} 
-                          className="btn btn-secondary btn-sm"
-                        >
-                          Detail
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <DueInstallmentsTable
+            items={dueInstallments}
+            loading={loading}
+            viewAllPath="/angsuran/monitoring"
+          />
         </div>
       </div>
     );

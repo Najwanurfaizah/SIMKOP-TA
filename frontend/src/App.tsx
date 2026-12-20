@@ -37,6 +37,7 @@ import LaporanPage from './pages/laporan/LaporanPage';
 import PengaturanPage from './pages/pengaturan/PengaturanPage';
 import MigrasiAnggotaPage from './pages/anggota/MigrasiAnggotaPage';
 import KelolaAkunPage from './pages/admin/KelolaAkunPage';
+import AuditLogPage from './pages/admin/AuditLogPage';
 import BukuAnggotaPage from './pages/anggota/BukuAnggotaPage';
 
 const App: React.FC = () => {
@@ -71,6 +72,7 @@ const App: React.FC = () => {
             {/* Admin Routes */}
             <Route path="/kelola-akun" element={<Navigate to="/kelola-akun/anggota" replace />} />
             <Route path="/kelola-akun/:tab" element={<ProtectedRoute roles={['admin']}><KelolaAkunPage /></ProtectedRoute>} />
+            <Route path="/audit-log" element={<ProtectedRoute roles={['admin', 'ketua']}><AuditLogPage /></ProtectedRoute>} />
             
             {/* Calon Anggota Routes */}
             <Route path="/pendaftaran/status" element={<ProtectedRoute roles={['anggota']}><StatusPendaftaranPage /></ProtectedRoute>} />

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import ApprovalStamp from '../../components/ApprovalStamp';
-import { pendaftaranService, pembayaranService, UPLOAD_BASE_URL } from '../../services';
+import { pendaftaranService, pembayaranService, getAuthUploadUrl } from '../../services';
 import toast from 'react-hot-toast';
 import { 
   HiOutlineDocumentText, 
@@ -319,7 +319,7 @@ const StatusPendaftaranPage = () => {
 
   const getDocUrl = (filename?: string) => {
     if (!filename) return '';
-    return `${UPLOAD_BASE_URL}/dokumen/${filename}`;
+    return getAuthUploadUrl(`dokumen/${filename}`);
   };
 
   if (loading) return <div className="loading-page"><div className="spinner"></div><p>Memuat status pendaftaran...</p></div>;
@@ -448,9 +448,9 @@ const StatusPendaftaranPage = () => {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', background: 'var(--bg-secondary)', borderRadius: 8 }}>
-            <span style={{ fontWeight: 500 }}>Simpanan Pokok</span>
+            <span style={{ fontWeight: 500 }}>Pembayaran Awal (Pokok + Wajib Bln 1)</span>
             <span style={{ color: (simpananStatus?.status === 'lunas' || status === 'menunggu_verifikasi' || status === 'disetujui') ? 'var(--success)' : 'var(--danger)', fontWeight: 600 }}>
-              {(simpananStatus?.status === 'lunas' || status === 'menunggu_verifikasi' || status === 'disetujui') ? '✅ Lunas' : (simpananStatus?.status === 'pending' ? '🟡 Menunggu Pembayaran' : '⏳ Belum Dibayar')}
+              {(simpananStatus?.status === 'lunas' || status === 'menunggu_verifikasi' || status === 'disetujui') ? '✅ Lunas (Rp 150.000)' : (simpananStatus?.status === 'pending' ? '🟡 Menunggu Pembayaran' : '⏳ Belum Dibayar')}
             </span>
           </div>
 
@@ -663,17 +663,31 @@ const StatusPendaftaranPage = () => {
         </div>
       )}
 
-      {/* Bayar Simpanan Pokok (Hanya tampil jika belum bayar) */}
+      {/* Bayar Pembayaran Awal Pendaftaran (Simpanan Pokok Rp100.000 + Simpanan Wajib Bln 1 Rp50.000) */}
       {status === 'menunggu_pembayaran' && (
         <div className="card" style={{ marginBottom: 24 }}>
           <div className="card-header">
-            <h3 className="card-title"><HiOutlineCreditCard style={{ marginRight: 8 }} /> Pembayaran Simpanan Pokok</h3>
+            <h3 className="card-title"><HiOutlineCreditCard style={{ marginRight: 8 }} /> Pembayaran Awal Pendaftaran Anggota</h3>
           </div>
-          <p style={{ color: 'var(--text-secondary)', marginBottom: 24 }}>
-            Silakan lakukan pembayaran Simpanan Pokok sebesar <strong>Rp 100.000</strong> untuk melanjutkan proses pendaftaran ke tahap verifikasi Bendahara.
+          <p style={{ color: 'var(--text-secondary)', marginBottom: 16 }}>
+            Silakan lakukan pembayaran awal pendaftaran sebesar <strong>Rp 150.000</strong> untuk melanjutkan proses pendaftaran ke tahap verifikasi Bendahara, dengan rincian:
           </p>
+          <div style={{ background: 'var(--bg-secondary)', borderRadius: 8, padding: '12px 16px', marginBottom: 20, fontSize: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
+              <span>Simpanan Pokok</span>
+              <strong>Rp 100.000</strong>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
+              <span>Simpanan Wajib (Bulan Pertama)</span>
+              <strong>Rp 50.000</strong>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0 2px', marginTop: 6, borderTop: '1px dashed var(--border-color)', fontSize: 15 }}>
+              <strong>Total Pembayaran Awal</strong>
+              <strong style={{ color: 'var(--primary-600)' }}>Rp 150.000</strong>
+            </div>
+          </div>
           <button onClick={bayarSimpananPokok} className="btn btn-primary btn-lg" disabled={submitting}>
-            {submitting ? <span className="spinner spinner-sm"></span> : 'Bayar Simpanan Pokok'}
+            {submitting ? <span className="spinner spinner-sm"></span> : 'Bayar Sekarang (Rp 150.000)'}
           </button>
         </div>
       )}

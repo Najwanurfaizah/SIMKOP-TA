@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { bukuAnggotaService, UPLOAD_BASE_URL } from '../../services';
+import { bukuAnggotaService, getAuthUploadUrl } from '../../services';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../contexts/AuthContext';
 import type { BukuAnggotaResponse } from '../../types/bukuAnggota';
@@ -233,7 +233,7 @@ const BukuAnggotaPage: React.FC = () => {
           <div style={{ display: 'flex', gap: 18, alignItems: 'center' }}>
             {anggota.user?.foto_profil ? (
               <img
-                src={`${UPLOAD_BASE_URL}/${anggota.user.foto_profil}`}
+                src={getAuthUploadUrl(anggota.user.foto_profil)}
                 alt="Foto Anggota"
                 style={{ width: 72, height: 72, borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--primary-600)' }}
               />
@@ -457,7 +457,6 @@ const BukuAnggotaPage: React.FC = () => {
                   <option value="all">Semua Jenis</option>
                   <option value="pokok">Simpanan Pokok</option>
                   <option value="wajib">Simpanan Wajib</option>
-                  {ringkasan.totalSimpananSukarela > 0 && <option value="sukarela">Simpanan Sukarela</option>}
                 </select>
 
                 <select

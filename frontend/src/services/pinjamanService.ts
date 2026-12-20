@@ -37,4 +37,16 @@ export const pinjamanService = {
     api.put(`/pinjaman/${id}/cairkan`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
+
+  getPreviewPencairan: <T = any>(id: number | string) =>
+    api.get<T>(`/pinjaman/${id}/preview-pencairan`),
+
+  pelunasanDipercepat: (
+    id: number | string,
+    payload: {
+      payment_type?: 'potongan_gaji' | 'setoran_tunai' | 'transfer_manual';
+      tanggal_bayar?: string;
+      keterangan?: string;
+    }
+  ) => api.post(`/pinjaman/${id}/pelunasan-dipercepat`, payload),
 };

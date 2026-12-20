@@ -1,4 +1,4 @@
-export { UPLOAD_BASE_URL } from '../api/axios';
+export { UPLOAD_BASE_URL, getAuthUploadUrl } from '../api/axios';
 export { authService } from './authService';
 export { notifikasiService } from './notifikasiService';
 export { adminService } from './adminService';

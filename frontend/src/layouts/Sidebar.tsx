@@ -58,6 +58,9 @@ const Sidebar = ({ isOpen = false, isCollapsed = false, onClose, onToggleCollaps
           { to: '/kelola-akun/anggota', icon: <HiOutlineUserGroup />, label: 'Akun Anggota' },
           { to: '/kelola-akun/bendahara', icon: <HiOutlineShieldCheck />, label: 'Akun Bendahara' },
           { to: '/kelola-akun/ketua', icon: <HiOutlineUserCircle />, label: 'Akun Ketua' },
+        ]},
+        { section: 'Pengawasan', items: [
+          { to: '/audit-log', icon: <HiOutlineClipboardList />, label: 'Audit Log' },
         ]}
       ],
       anggota: [
@@ -101,6 +104,7 @@ const Sidebar = ({ isOpen = false, isCollapsed = false, onClose, onToggleCollaps
           { to: '/angsuran/monitoring', icon: <HiOutlineCalendar />, label: 'Monitoring Angsuran' },
           { to: '/pengunduran-diri/daftar', icon: <HiOutlineArrowCircleRight />, label: 'Pengunduran Diri' },
           { to: '/laporan', icon: <HiOutlineChartBar />, label: 'Laporan' },
+          { to: '/audit-log', icon: <HiOutlineShieldCheck />, label: 'Audit Log' },
         ]}
       ]
     };

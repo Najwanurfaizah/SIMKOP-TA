@@ -121,18 +121,51 @@
 
 /* ===== HERO SECTION ===== */
 .hero-banner {
-  background-color: #064E3B;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #04392B 0%, #064E3B 54%, #065F46 100%);
   border-bottom: 4px solid #D97706;
-  padding: 76px 24px 80px;
+  padding: 68px 24px 72px;
+}
+
+/* Pola cincin saling bertaut selaras dengan halaman login (simbol kebersamaan koperasi) */
+.hero-bg-pattern {
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120' fill='none' stroke='%23ffffff' stroke-opacity='0.05' stroke-width='1.5'%3E%3Ccircle cx='40' cy='60' r='34'/%3E%3Ccircle cx='80' cy='60' r='34'/%3E%3C/svg%3E");
+  background-size: 120px 120px;
+  mask-image: linear-gradient(110deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0.9) 65%, rgba(0, 0, 0, 0.6) 100%);
+  -webkit-mask-image: linear-gradient(110deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0.9) 65%, rgba(0, 0, 0, 0.6) 100%);
+  pointer-events: none;
+}
+
+.hero-bg-glow {
+  position: absolute;
+  top: -120px;
+  right: -80px;
+  width: 520px;
+  height: 520px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.16) 0%, rgba(5, 150, 105, 0.12) 45%, transparent 72%);
+  pointer-events: none;
 }
 
 .hero-container {
+  position: relative;
+  z-index: 1;
   max-width: 1180px;
   margin: 0 auto;
 }
 
+.hero-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.85fr);
+  gap: 48px;
+  align-items: center;
+}
+
 .hero-content {
-  max-width: 740px;
+  max-width: 640px;
   color: #FFFFFF;
 }
 
@@ -140,49 +173,265 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
+  padding: 6px 14px;
   border-radius: 999px;
   background-color: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   color: #ECFDF5;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   margin-bottom: 20px;
 }
 
 .hero-eyebrow-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background-color: #F59E0B;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.24);
 }
 
 .hero-heading {
-  font-size: clamp(1.85rem, 3.2vw, 2.65rem);
+  font-size: clamp(1.95rem, 3.25vw, 2.75rem);
   font-weight: 700;
-  line-height: 1.22;
+  line-height: 1.18;
   letter-spacing: -0.02em;
   margin: 0 0 20px;
   color: #FFFFFF;
 }
 
 .hero-line {
-  width: 64px;
+  width: 68px;
   height: 4px;
   border-radius: 2px;
-  background-color: #D97706;
+  background: linear-gradient(90deg, #F59E0B 0%, #D97706 100%);
   margin-bottom: 20px;
 }
 
 .hero-subheading {
-  font-size: 1.125rem;
+  font-size: 1.1rem;
   color: #E2F8EE;
   line-height: 1.7;
-  max-width: 660px;
+  max-width: 580px;
   margin: 0;
   font-weight: 400;
+}
+
+/* Hero CTAs */
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.hero-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 10px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.hero-btn-icon {
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+.hero-btn-primary {
+  background-color: #F59E0B;
+  color: #052E22;
+  border: 1.5px solid #F59E0B;
+  box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.45);
+}
+
+.hero-btn-primary:hover,
+.hero-btn-primary:focus-visible {
+  background-color: #FBBF24;
+  border-color: #FBBF24;
+  color: #052E22;
+  transform: translateY(-1px);
+  box-shadow: 0 14px 26px -10px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+
+.hero-btn-primary:focus-visible {
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.45);
+}
+
+.hero-btn-secondary {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+}
+
+.hero-btn-secondary:hover,
+.hero-btn-secondary:focus-visible {
+  background-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #FFFFFF;
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.hero-btn-secondary:focus-visible {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35);
+}
+
+.hero-track-note {
+  margin: 18px 0 0;
+  font-size: 0.92rem;
+  color: #D1FAE5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hero-track-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #FCD34D;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(252, 211, 77, 0.55);
+  text-underline-offset: 3px;
+  transition: color 0.18s ease, text-decoration-color 0.18s ease;
+}
+
+.hero-track-link:hover,
+.hero-track-link:focus-visible {
+  color: #FEF3C7;
+  text-decoration-color: #FEF3C7;
+  outline: none;
+}
+
+.hero-track-icon {
+  font-size: 0.95rem;
+  transition: transform 0.18s ease;
+}
+
+.hero-track-link:hover .hero-track-icon {
+  transform: translateX(3px);
+}
+
+/* Right Column: Quick-Access Portal Card */
+.hero-portal-card {
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.1) 0%, rgba(4, 57, 43, 0.55) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 18px;
+  padding: 24px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.portal-card-header {
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.portal-card-kicker {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #FCD34D;
+  margin-bottom: 4px;
+}
+
+.portal-card-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #FFFFFF;
+  line-height: 1.3;
+}
+
+.portal-card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.portal-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  background-color: rgba(4, 57, 43, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+}
+
+.portal-item-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background-color: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: #FCD34D;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  flex-shrink: 0;
+}
+
+.portal-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.portal-item-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #FFFFFF;
+  line-height: 1.3;
+}
+
+.portal-item-desc {
+  font-size: 0.84rem;
+  color: #D1FAE5;
+  line-height: 1.45;
+}
+
+.portal-card-footer {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: #A7F3D0;
+}
+
+.portal-footer-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #34D399;
+  flex-shrink: 0;
 }
 
 /* ===== FEATURES / INFORMASI KOPERASI ===== */
@@ -314,6 +563,15 @@
 
 /* ===== RESPONSIVE ===== */
 @media (max-width: 960px) {
+  .hero-layout {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+
+  .hero-content {
+    max-width: 100%;
+  }
+
   .features-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -351,11 +609,20 @@
   }
 
   .hero-banner {
-    padding: 52px 16px 56px;
+    padding: 48px 16px 52px;
   }
 
   .hero-subheading {
     font-size: 1.02rem;
+  }
+
+  .hero-portal-card {
+    padding: 20px 18px;
+  }
+
+  .portal-item {
+    padding: 12px 14px;
+    gap: 12px;
   }
 
   .features-section {
@@ -375,6 +642,14 @@
 }
 
 @media (max-width: 640px) {
+  .hero-actions {
+    flex-direction: column;
+  }
+
+  .hero-btn {
+    width: 100%;
+  }
+
   .features-grid {
     grid-template-columns: 1fr;
     gap: 16px;
@@ -382,5 +657,14 @@
 
   .feature-box {
     padding: 22px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-btn,
+  .hero-track-icon,
+  .btn-action,
+  .feature-box {
+    transition: none;
   }
 }

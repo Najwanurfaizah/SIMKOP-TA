@@ -1,0 +1,79 @@
+/* Styles for official RAT-format printable report (KPN FT UNAND) */
+.laporan-print-only {
+  display: none;
+}
+
+@media print {
+  .laporan-print-only {
+    display: block !important;
+    width: 100% !important;
+    padding: 8mm 10mm !important;
+    box-sizing: border-box !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: "Times New Roman", Times, serif !important;
+    font-size: 10pt !important;
+  }
+
+  .laporan-print-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    margin-top: 8px !important;
+    font-size: 9.5pt !important;
+  }
+
+  .laporan-print-table th,
+  .laporan-print-table td {
+    border: 1px solid #000000 !important;
+    padding: 4px 6px !important;
+    text-align: left;
+    color: #000000 !important;
+  }
+
+  .laporan-print-table th {
+    background-color: #e8e8e8 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    font-weight: bold !important;
+    text-align: center !important;
+  }
+
+  .laporan-print-table td.num,
+  .laporan-print-table th.num {
+    text-align: right !important;
+    white-space: nowrap;
+  }
+
+  .laporan-print-table td.center {
+    text-align: center !important;
+  }
+
+  .laporan-print-table tfoot td {
+    font-weight: bold !important;
+    background-color: #f3f3f3 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .laporan-print-table tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .laporan-print-summary {
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 10px !important;
+    padding: 8px 10px !important;
+    border: 1px solid #000000 !important;
+    font-size: 9.5pt !important;
+  }
+
+  .laporan-print-signature {
+    margin-top: 28px !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    width: 100% !important;
+  }
+}
